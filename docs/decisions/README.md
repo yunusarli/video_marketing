@@ -19,3 +19,6 @@ One record per durable architectural choice. Create new ones with `/adr`, from `
 | [0009](0009-autonomy-and-review.md) | Autonomous publishing with a gate on new formats and an automated review | accepted |
 | [0010](0010-relative-format-ranking.md) | Formats are judged by relative ranking on platform metrics | accepted |
 | [0011](0011-research-evidence.md) | Research uses web search, scraping and video understanding | accepted |
+| [0012](0012-sync-database-and-custom-queue.md) | Synchronous SQLAlchemy and a small custom job queue | accepted |
+| [0013](0013-agent-runner-boundary.md) | Agents sit behind an AgentRunner boundary and return results through tools | accepted |
+| [0014](0014-template-workspace-and-versions.md) | Templates live in profile workspaces as versioned folders | accepted |

@@ -8,10 +8,10 @@ The specs below follow the build order in `plan.md` section 8.
 
 | Spec | Scope | Status |
 | --- | --- | --- |
-| 001 Foundation | Monorepo scaffolding and tooling, database schema, login, projects, the chat interface, the intake agent | not written |
-| 002 One video by hand | One profile and one format: template written in chat, render, ElevenLabs voiceover, automated review, publish through upload-post with a button | not written |
-| 003 Daily automation | Job queue, scheduling by country, retry then skip, dashboard notifications | not written |
-| 004 Research | Scraping, video understanding, and the competitor, format and hook research agents | not written |
-| 005 Weekly loop | Metric collection, the Sunday analytics agent, format replacement, the approval gate | not written |
+| [001 Foundation](001-foundation/spec.md) | Monorepo scaffolding and tooling, database schema, login, projects, the chat interface, the intake agent | approved |
+| [002 One video by hand](002-one-video/spec.md) | One profile and one format: template written in chat, render, ElevenLabs voiceover, automated review, publish through upload-post with a button | approved |
+| [003 Daily automation](003-daily-automation/spec.md) | Job queue, scheduling by country, retry then skip, dashboard notifications | approved |
+| [004 Research](004-research/spec.md) | Scraping, video understanding, and the competitor, format and hook research agents | approved |
+| [005 Weekly loop](005-weekly-loop/spec.md) | Metric collection, the Sunday analytics agent, format replacement, the approval gate | approved |
 
 A build step can be split into several specs when it is written, if it is too large for one.
