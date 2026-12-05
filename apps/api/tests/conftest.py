@@ -59,8 +59,13 @@ def engine(tmp_path_factory: pytest.TempPathFactory):
 
 @pytest.fixture(autouse=True)
 def clean_database(engine) -> Iterator[None]:
-    """Every test starts with empty tables."""
+    """Every test starts with empty tables and empty storage and workspace folders."""
+    import shutil
+
     from vmp.models import Base
+
+    for name in ("STORAGE_DIR", "WORKSPACES_DIR"):
+        shutil.rmtree(os.environ[name], ignore_errors=True)
 
     tables = ", ".join(f'"{t.name}"' for t in Base.metadata.sorted_tables)
     with engine.begin() as conn:
@@ -166,3 +171,23 @@ def fmt(db, project, profile):
     db.add(fmt)
     db.commit()
     return fmt
+
+
+@pytest.fixture
+def services(settings):
+    """Fakes for every external boundary, installed for the duration of the test."""
+    from tests.fakes import FakeAgentRunner, FakeRenderer, FakeTTS, FakeUploadPost
+    from vmp.services import Services, set_services
+    from vmp.storage import LocalStorage
+
+    fakes = Services(
+        runner=FakeAgentRunner(),
+        tts=FakeTTS(),
+        uploadpost=FakeUploadPost(),
+        renderer=FakeRenderer(),
+        storage=LocalStorage(settings.storage_dir, settings.public_base_url),
+        scraper=None,
+    )
+    set_services(fakes)
+    yield fakes
+    set_services(None)

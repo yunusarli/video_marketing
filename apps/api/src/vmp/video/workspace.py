@@ -1,0 +1,165 @@
+"""Profile workspaces on disk and versioned templates (ADR-0014).
+
+    <WORKSPACES_DIR>/<project>/profiles/<profile>/formats/<format>/
+        template/        the working template
+        versions/v<N>/   frozen copies
+        videos/<video>/  template copy, public/ (audio, images), props.json, out.mp4, frames/
+"""
+
+import hashlib
+import shutil
+from pathlib import Path
+from uuid import UUID
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from vmp import models as m
+from vmp.settings import get_settings
+
+IGNORED = {"node_modules", ".git", "__pycache__"}
+
+
+def short(identifier: UUID) -> str:
+    """Folder name for a row: the first 12 hex digits of its ID.
+
+    Full UUIDs four levels deep exceed the 260-character path limit on Windows.
+    """
+    return identifier.hex[:12]
+
+
+def project_dir(project_id: UUID) -> Path:
+    return get_settings().workspaces_dir / short(project_id)
+
+
+def project_research_dir(project_id: UUID) -> Path:
+    return project_dir(project_id) / "research"
+
+
+def profile_dir(project_id: UUID, profile_id: UUID) -> Path:
+    return project_dir(project_id) / "profiles" / short(profile_id)
+
+
+def profile_research_dir(project_id: UUID, profile_id: UUID) -> Path:
+    return profile_dir(project_id, profile_id) / "research"
+
+
+def format_dir(fmt: m.Format) -> Path:
+    return profile_dir(fmt.project_id, fmt.profile_id) / "formats" / short(fmt.id)
+
+
+def template_dir(fmt: m.Format) -> Path:
+    return format_dir(fmt) / "template"
+
+
+def version_dir(fmt: m.Format, number: int) -> Path:
+    return format_dir(fmt) / "versions" / f"v{number}"
+
+
+def video_dir(video: m.Video) -> Path:
+    base = profile_dir(video.project_id, video.profile_id) / "formats" / short(video.format_id)
+    return base / "videos" / short(video.id)
+
+
+def starter_dir() -> Path:
+    return get_settings().video_templates_dir / "starter"
+
+
+def _copy(source: Path, target: Path) -> None:
+    if target.exists():
+        shutil.rmtree(target)
+    shutil.copytree(source, target, ignore=shutil.ignore_patterns(*IGNORED))
+
+
+def content_hash(folder: Path) -> str:
+    """A hash of every file in the folder: names and contents."""
+    digest = hashlib.sha256()
+    for path in sorted(p for p in folder.rglob("*") if p.is_file()):
+        if any(part in IGNORED for part in path.relative_to(folder).parts):
+            continue
+        digest.update(path.relative_to(folder).as_posix().encode())
+        digest.update(b"\0")
+        digest.update(path.read_bytes())
+        digest.update(b"\0")
+    return digest.hexdigest()
+
+
+def ensure_template(fmt: m.Format) -> Path:
+    """Make sure the format has a working template, seeded from the starter."""
+    folder = template_dir(fmt)
+    if not (folder / "index.tsx").is_file():
+        _copy(starter_dir(), folder)
+    return folder
+
+
+def latest_version(db: Session, fmt: m.Format) -> m.TemplateVersion | None:
+    return db.scalar(
+        select(m.TemplateVersion)
+        .where(m.TemplateVersion.format_id == fmt.id)
+        .order_by(m.TemplateVersion.number.desc())
+        .limit(1)
+    )
+
+
+def save_version(db: Session, fmt: m.Format, note: str = "") -> m.TemplateVersion:
+    """Freeze the working template as the next version and make it current.
+
+    When nothing changed since the latest version, that version is returned instead.
+    """
+    folder = ensure_template(fmt)
+    digest = content_hash(folder)
+    latest = latest_version(db, fmt)
+    if latest is not None and latest.content_hash == digest:
+        fmt.current_template_version = latest.number
+        return latest
+    number = (db.scalar(
+        select(func.max(m.TemplateVersion.number)).where(m.TemplateVersion.format_id == fmt.id)
+    ) or 0) + 1
+    _copy(folder, version_dir(fmt, number))
+    version = m.TemplateVersion(
+        project_id=fmt.project_id,
+        profile_id=fmt.profile_id,
+        format_id=fmt.id,
+        number=number,
+        content_hash=digest,
+        note=note,
+    )
+    db.add(version)
+    fmt.current_template_version = number
+    db.flush()
+    return version
+
+
+def restore_version(db: Session, fmt: m.Format, number: int) -> None:
+    """Make an earlier version current again, and the working template match it."""
+    source = version_dir(fmt, number)
+    if not source.is_dir():
+        raise FileNotFoundError(f"template version {number} does not exist")
+    _copy(source, template_dir(fmt))
+    fmt.current_template_version = number
+    db.flush()
+
+
+def prepare_video_dir(db: Session, video: m.Video, fmt: m.Format) -> Path:
+    """Create the video's folder with its own copy of the format's current template."""
+    if fmt.current_template_version is None:
+        save_version(db, fmt, "Initial version")
+    assert fmt.current_template_version is not None
+    folder = video_dir(video)
+    _copy(version_dir(fmt, fmt.current_template_version), folder / "template")
+    (folder / "public").mkdir(parents=True, exist_ok=True)
+    video.template_version = fmt.current_template_version
+    db.flush()
+    return folder
+
+
+def reset_video_template(video: m.Video, fmt: m.Format) -> None:
+    """Throw away changes made to the video's template copy."""
+    if video.template_version is not None:
+        _copy(version_dir(fmt, video.template_version), video_dir(video) / "template")
+
+
+def promote_video_template(db: Session, video: m.Video, fmt: m.Format, note: str) -> m.TemplateVersion:
+    """Make the video's (fixed) template copy the format's template, as a new version."""
+    _copy(video_dir(video) / "template", template_dir(fmt))
+    return save_version(db, fmt, note)

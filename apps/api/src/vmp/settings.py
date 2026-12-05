@@ -53,6 +53,8 @@ class Settings(BaseSettings):
     job_max_attempts: int = 3
     max_parallel_renders: int = 2
     sample_videos_per_format: int = 2
+    # Every Nth video of a format gets a small code variation. 0 turns variations off.
+    variation_every: int = 3
 
     # Weekly loop
     ranking_min_posts: int = 10

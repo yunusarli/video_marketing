@@ -83,6 +83,8 @@ Chat: one `agent_session` per role and scope. The SDK session ID is stored and r
       videos/<video_id>/            props.json, audio.mp3, template copy, out.mp4, frames/
 ```
 
+Folder names are the first 12 hex digits of each row's ID, because full UUIDs four levels deep exceed the Windows path limit.
+
 A template is a folder with `index.tsx` that registers one composition named `Video`. It imports shared components from `@vmp/video-kit` and receives everything as input props. The render script bundles it from wherever it lives, resolving `remotion`, `react` and the kit from `packages/video-templates`.
 
 ## Jobs

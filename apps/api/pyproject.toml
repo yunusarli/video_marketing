@@ -16,6 +16,7 @@ dependencies = [
     "tzdata>=2024.2",
     "claude-agent-sdk>=0.2",
     "google-cloud-storage>=2.19",
+    "yt-dlp>=2026.11.23",
 ]
 
 [dependency-groups]

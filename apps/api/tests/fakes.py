@@ -74,3 +74,166 @@ class FakeAgentRunner:
                 yield AgentEvent("done", session_id=session_id, is_error=True, text=step.message)
                 return
         yield AgentEvent("done", session_id=session_id, is_error=False, text="\n".join(texts))
+
+
+# --- media, renderer, speech, upload-post ---------------------------------------------
+
+import subprocess  # noqa: E402
+from datetime import datetime  # noqa: E402
+from pathlib import Path  # noqa: E402
+
+from vmp.clients.elevenlabs import ElevenLabsError, Speech  # noqa: E402
+from vmp.clients.uploadpost import (  # noqa: E402
+    Account,
+    PlatformStatus,
+    ProfileInfo,
+    ProfileNotFound,
+    UploadPostError,
+    UploadResult,
+    UploadStatus,
+)
+from vmp.video.render import RenderError, RenderInfo  # noqa: E402
+
+
+def make_test_video(
+    path: Path, seconds: float = 4, size: str = "1080x1920", audio: bool = True
+) -> Path:
+    """A small real video file made with ffmpeg."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    command = ["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"color=c=0x224488:s={size}:r=5"]
+    if audio:
+        command += ["-f", "lavfi", "-i", "sine=frequency=440"]
+    command += ["-t", str(seconds), "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p"]
+    if audio:
+        command += ["-c:a", "aac", "-shortest"]
+    subprocess.run([*command, str(path)], check=True)
+    return path
+
+
+class FakeRenderer:
+    """Writes a real small video instead of running Remotion.
+
+    `fail_times` makes the first renders raise; `size` and `audio` produce broken output.
+    """
+
+    def __init__(self) -> None:
+        self.calls: list[dict[str, Any]] = []
+        self.fail_times = 0
+        self.error = "Module not found: Can't resolve './Missing'"
+        self.size = "1080x1920"
+        self.audio = True
+
+    def render(self, template: Path, props: dict[str, Any], public_dir: Path, out: Path):
+        self.calls.append({"template": template, "props": props, "public": public_dir, "out": out})
+        if self.fail_times > 0:
+            self.fail_times -= 1
+            raise RenderError(self.error)
+        seconds = float(props.get("durationSeconds") or 4) + 0.4
+        make_test_video(out, seconds=seconds, size=self.size, audio=self.audio)
+        return RenderInfo(path=out, width=1080, height=1920, fps=30, frames=int(seconds * 30))
+
+    def still(self, template: Path, props: dict[str, Any], public_dir: Path, out: Path, frame: int):
+        self.calls.append({"template": template, "props": props, "still": out, "frame": frame})
+        if self.fail_times > 0:
+            self.fail_times -= 1
+            raise RenderError(self.error)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        subprocess.run(
+            ["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=0x224488:s=270x480",
+             "-frames:v", "1", str(out)],
+            check=True,
+        )
+        return RenderInfo(path=out, width=1080, height=1920, fps=30, frames=1)
+
+
+class FakeTTS:
+    """Speaks at ten characters per second."""
+
+    configured = True
+
+    def __init__(self) -> None:
+        self.calls: list[dict[str, Any]] = []
+        self.error: ElevenLabsError | None = None
+
+    def synthesize(self, text: str, *, voice_id: str, model_id: str = "", voice_settings=None):
+        self.calls.append({"text": text, "voice_id": voice_id})
+        if self.error is not None:
+            raise self.error
+        chars = list(text)
+        starts = [round(i * 0.1, 3) for i in range(len(chars))]
+        ends = [round((i + 1) * 0.1, 3) for i in range(len(chars))]
+        return Speech(audio=b"ID3fake-mp3", characters=chars, starts=starts, ends=ends)
+
+    def list_voices(self):
+        return [{"voice_id": "voice-1", "name": "Rachel", "labels": {}, "preview_url": ""}]
+
+
+class FakeUploadPost:
+    configured = True
+
+    def __init__(self) -> None:
+        self.profiles: dict[str, ProfileInfo] = {
+            "amora_us": ProfileInfo(
+                "amora_us", {"tiktok": Account("amora.app"), "instagram": Account("amora")}
+            )
+        }
+        self.uploads: list[dict[str, Any]] = []
+        self.upload_error: UploadPostError | None = None
+        self.statuses: dict[str, UploadStatus] = {}
+        self.analytics: dict[tuple[str, str], dict[str, Any]] = {}
+        self.cancelled: list[str] = []
+
+    def get_profile(self, username: str) -> ProfileInfo:
+        if username not in self.profiles:
+            raise ProfileNotFound("User not found", 404)
+        return self.profiles[username]
+
+    def upload_video(
+        self,
+        *,
+        user: str,
+        platforms: list[str],
+        video_url: str,
+        caption: str,
+        scheduled_at: datetime | None = None,
+        timezone: str = "UTC",
+        is_ai_generated: bool = False,
+        idempotency_key: str | None = None,
+    ) -> UploadResult:
+        if self.upload_error is not None:
+            raise self.upload_error
+        self.uploads.append(
+            {
+                "user": user,
+                "platforms": platforms,
+                "video_url": video_url,
+                "caption": caption,
+                "scheduled_at": scheduled_at,
+                "timezone": timezone,
+                "is_ai_generated": is_ai_generated,
+                "idempotency_key": idempotency_key,
+            }
+        )
+        number = len(self.uploads)
+        return UploadResult(
+            request_id=f"req-{number}", job_id=f"job-{number}" if scheduled_at else ""
+        )
+
+    def get_status(self, request_id: str = "", job_id: str = "") -> UploadStatus:
+        return self.statuses.get(request_id or job_id, UploadStatus(status="pending"))
+
+    def complete(self, request_id: str, platforms: list[str]) -> None:
+        """Mark an upload as published on the given platforms."""
+        self.statuses[request_id] = UploadStatus(
+            status="completed",
+            platforms={
+                p: PlatformStatus("completed", f"{p}-post-{request_id}", f"https://{p}.example/v")
+                for p in platforms
+            },
+        )
+
+    def post_analytics(self, request_id: str, platform: str) -> dict[str, Any]:
+        return self.analytics.get((request_id, platform), {})
+
+    def cancel_scheduled(self, job_id: str) -> None:
+        self.cancelled.append(job_id)
