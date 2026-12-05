@@ -21,7 +21,7 @@ x-backend: &backend
 services:
   migrate:
     <<: *backend
-    command: ["uv", "run", "--project", "apps/api", "--no-sync", "--directory", "apps/api", "alembic", "upgrade", "head"]
+    command: ["uv", "run", "--no-sync", "--directory", "apps/api", "alembic", "upgrade", "head"]
     restart: "no"
 
   api:

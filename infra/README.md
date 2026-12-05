@@ -58,5 +58,6 @@ docker compose -f infra/docker-compose.yml ps
 
 ## What was verified
 
-- The API image builds, and a video renders inside it: see the report of the build this file was written in.
-- The compose file as a whole, Caddy with a real domain, and the bucket storage against a real bucket have not been run yet. Expect to adjust details on the first deployment.
+- The whole compose file was run on a development machine with `DOMAIN=localhost`, a scratch database and no service keys: migrations applied, the API, worker, web app and Caddy came up, login and pages worked over HTTPS, an uploaded screenshot was served through its signed link, and the chat stream arrived uncompressed.
+- A video renders inside the API image.
+- Not run yet: Caddy obtaining a certificate for a real domain, and the bucket storage against a real bucket.

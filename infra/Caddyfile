@@ -1,9 +1,16 @@
 # HTTPS for the domain, with certificates obtained and renewed automatically.
 {$DOMAIN} {
 	encode zstd gzip {
-		# The chat streams its reply; compressing it would hold the text back.
+		# Only these types are compressed. The chat's stream (text/event-stream) is left
+		# out on purpose: compressing it would hold the text back.
 		match {
-			not header Content-Type text/event-stream*
+			header Content-Type text/html*
+			header Content-Type text/css*
+			header Content-Type text/plain*
+			header Content-Type text/javascript*
+			header Content-Type application/javascript*
+			header Content-Type application/json*
+			header Content-Type image/svg+xml*
 		}
 	}
 	reverse_proxy web:3000 {
