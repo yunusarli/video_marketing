@@ -2,7 +2,7 @@
 
 import pytest
 
-from tests.fakes import Call, FakeAgentRunner, Say
+from tests.fakes import Call, Fail, FakeAgentRunner, Say
 from vmp import models as m
 from vmp.agents import chat
 from vmp.agents.roles import Scope, build_request
@@ -111,3 +111,53 @@ def test_a_videos_posts_are_listed_tiktok_first(client, db, fmt):
     db.commit()
     body = client.get(f"/api/videos/{video.id}").json()
     assert [p["platform"] for p in body["posts"]] == ["tiktok", "instagram"]
+
+
+async def test_a_resumed_turn_runs_the_agent_once(db, project):
+    runner = FakeAgentRunner().on("intake", [Say("One")], [Say("Two")])
+    session = chat.get_or_create_session(db, "intake", project_id=project.id)
+    db.commit()
+
+    await chat.run_turn(session.id, "first", runner)
+    await chat.run_turn(session.id, "second", runner)
+
+    assert len(runner.requests) == 2
+    assert [x.content for x in chat.list_messages(db, session.id) if x.role == "assistant"] == [
+        "One",
+        "Two",
+    ]
+
+
+async def test_the_session_id_is_kept_when_only_the_last_event_carries_it(db, project):
+    from vmp.agents.runner import AgentEvent
+
+    class LateSessionRunner:
+        async def run(self, request):
+            yield AgentEvent("text", text="Hello")
+            yield AgentEvent("done", session_id="late-session", text="Hello")
+
+    session = chat.get_or_create_session(db, "intake", project_id=project.id)
+    db.commit()
+    await chat.run_turn(session.id, "hi", LateSessionRunner())
+    db.expire_all()
+    assert db.get(m.AgentSession, session.id).sdk_session_id == "late-session"
+
+
+@pytest.mark.parametrize(
+    ("script", "expected"),
+    [
+        ([Fail("rate limited")], "rate limited"),
+        ([Say("It looks fine to me.")], "did not submit a review"),
+    ],
+)
+async def test_a_review_that_was_never_submitted_says_why(
+    db, fmt, services, tmp_path, script, expected
+):
+    from tests.fakes import make_test_video
+    from vmp.video.review import ReviewUnavailable
+
+    video = add_video(db, fmt)
+    out = make_test_video(tmp_path / "out.mp4", seconds=4)
+    services.runner.on("reviewer", script)
+    with pytest.raises(ReviewUnavailable, match=expected):
+        await review_video(video.id, tmp_path, out, 3.8, services)
