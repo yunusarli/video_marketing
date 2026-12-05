@@ -11,16 +11,18 @@ Internal platform that researches, renders and publishes TikTok and Instagram Re
 
 ## Current state
 
-No application code exists yet. Spec 001 creates the monorepo scaffolding and the commands below. Until then, do not assume any command here works.
+Specs 001 to 005 are built: the API, the agents, video production, the job worker, the weekly loop and the dashboard. See `docs/architecture.md` for the map of the code.
 
-## Commands (after spec 001)
+## Commands
 
 Run from the repository root with `just`:
 
 - `just setup` installs all dependencies
 - `just dev` runs the API, the web app and the workers locally
 - `just check` runs format, lint, type check and tests for everything. Run it before saying work is done.
-- `just test <path>` runs a subset of tests
+- `just test-api <path>` runs a subset of the API tests
+- `just test-slow` runs the real Remotion renders, which `just check` leaves out
+- `just migrate` applies database migrations
 
 ## How we work
 

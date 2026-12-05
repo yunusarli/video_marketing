@@ -1,6 +1,6 @@
 # Spec 001: Foundation
 
-- **Status:** approved
+- **Status:** done
 - **Plan:** `plan.md` sections 8 (step 1), 4.1, 6, 7
 - **Decisions:** ADR 0002, 0003, 0005, 0006, 0007, 0012, 0013
 
@@ -31,15 +31,15 @@ The monorepo exists and `just check` passes. The owner can log in, create a proj
 
 ## Acceptance criteria
 
-- [ ] `just check` runs format, lint, type check and tests for API and web, and passes.
-- [ ] Logging in with the right password sets a session; a wrong password is refused; protected routes return 401 without a session.
-- [ ] A project can be created, listed, read and updated through the API, and belongs to the owner's workspace.
-- [ ] An uploaded screenshot is stored, listed with a URL, and removed from storage when deleted.
-- [ ] A job enqueued twice with the same dedupe key runs once. A failing job is retried up to its limit, then marked failed. Two workers never run the same job.
-- [ ] Sending a chat message stores it, runs the agent, streams events, stores the reply, and a later message resumes the same SDK session.
-- [ ] When the intake agent calls `save_project_profile`, the project's structured profile is updated.
-- [ ] An agent failure (auth, rate limit, crash) is reported in the chat stream and stored as a notification; it does not crash the API.
-- [ ] Tests use a real PostgreSQL database and a fake `AgentRunner`.
+- [x] `just check` runs format, lint, type check and tests for API and web, and passes.
+- [x] Logging in with the right password sets a session; a wrong password is refused; protected routes return 401 without a session.
+- [x] A project can be created, listed, read and updated through the API, and belongs to the owner's workspace.
+- [x] An uploaded screenshot is stored, listed with a URL, and removed from storage when deleted.
+- [x] A job enqueued twice with the same dedupe key runs once. A failing job is retried up to its limit, then marked failed. Two workers never run the same job.
+- [x] Sending a chat message stores it, runs the agent, streams events, stores the reply, and a later message resumes the same SDK session.
+- [x] When the intake agent calls `save_project_profile`, the project's structured profile is updated.
+- [x] An agent failure (auth, rate limit, crash) is reported in the chat stream and stored as a notification; it does not crash the API.
+- [x] Tests use a real PostgreSQL database and a fake `AgentRunner`.
 
 ## Edge cases
 

@@ -1,6 +1,6 @@
 # Spec 005: Weekly loop
 
-- **Status:** approved
+- **Status:** done
 - **Plan:** `plan.md` sections 8 (step 5), 4.5
 - **Decisions:** ADR 0009, 0010
 
@@ -28,14 +28,14 @@ Every Sunday each profile's results are measured, formats and hooks are ranked, 
 
 ## Acceptance criteria
 
-- [ ] Metric snapshots are stored per post and platform, and the latest values are used for ranking.
-- [ ] Ranking orders formats correctly when a metric is missing on one platform.
-- [ ] The rule does not mark a format with too few posts, or one that was behind for only one week, and does mark one behind for two weeks with enough posts.
-- [ ] The Sunday job stores a weekly report with rankings and decisions.
-- [ ] Hooks saved by the analytics agent become available to production without approval.
-- [ ] A marked format is retired and a replacement build is started; nothing new posts until approved.
-- [ ] With no format marked and two weeks since the last test, a test format build is started; otherwise not.
-- [ ] Running the Sunday job twice for the same week does not duplicate the report or the decisions.
+- [x] Metric snapshots are stored per post and platform, and the latest values are used for ranking.
+- [x] Ranking orders formats correctly when a metric is missing on one platform.
+- [x] The rule does not mark a format with too few posts, or one that was behind for only one week, and does mark one behind for two weeks with enough posts.
+- [x] The Sunday job stores a weekly report with rankings and decisions.
+- [x] Hooks saved by the analytics agent become available to production without approval.
+- [x] A marked format is retired and a replacement build is started; nothing new posts until approved.
+- [x] With no format marked and two weeks since the last test, a test format build is started; otherwise not.
+- [x] Running the Sunday job twice for the same week does not duplicate the report or the decisions.
 
 ## Edge cases
 

@@ -69,11 +69,11 @@ Every agent runs through `AgentRunner.run(AgentRequest) -> AsyncIterator[AgentEv
 | Role | Scope | Works in | Tools beyond chat |
 | --- | --- | --- | --- |
 | `intake` | project | no folder | web, `save_project_profile` (the first save starts the competitor research) |
-| `competitor` | project | project research folder | web, `scrape_account`, `scrape_hashtag`, `analyze_video`, `save_finding`, `list_findings` |
+| `competitor` | project | project research folder | web, `scrape_account`, `scrape_hashtag`, `analyze_video` (frames and transcript), `save_finding`, `list_findings` |
 | `format_research` | profile | profile research folder | the same research tools, `list_project_formats`, `propose_format` |
 | `analytics` | profile | profile research folder | `get_metrics`, `save_weekly_report`, `save_hooks`, `save_finding` |
 | `hook_research` | format | format folder | research tools, `save_hooks`, `list_hooks`, `retire_hook` |
-| `video` | format | the format's template folder | read/write/edit files, `render_preview`, `save_template_version`, `produce_sample` |
+| `video` | format | the format's template folder (and `preview/`; not saved versions or videos) | read/write/edit files, `render_preview`, `save_template_version`, `produce_sample` |
 
 Production also runs agents that are not chats (`video/agents.py`), each returning through one tool:
 
@@ -97,6 +97,7 @@ Chat: one `agent_session` per role and scope. The SDK session ID is stored and r
     research/                       downloaded videos, frames
     formats/<format_id>/
       template/                     the working template (Remotion entry + components)
+      preview/                      still previews and KIT.md, a reference copy of the kit's source
       versions/v<N>/                frozen copies; a video records the version it used
       videos/<video_id>/            props.json, audio.mp3, template copy, out.mp4, frames/
 ```

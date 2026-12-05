@@ -1,6 +1,6 @@
 # Spec 003: Daily automation
 
-- **Status:** approved
+- **Status:** done
 - **Plan:** `plan.md` sections 8 (step 3), 4.4, 5.5
 - **Decisions:** ADR 0007, 0008, 0009
 
@@ -29,13 +29,13 @@ Live formats post on their own every day at the profile's local times, with retr
 
 ## Acceptance criteria
 
-- [ ] Slot times are computed in the profile's time zone, including across daylight-saving changes.
-- [ ] Running the tick twice enqueues each slot once.
-- [ ] Slots rotate across live formats, and the test format receives its configured share.
-- [ ] A production failure is retried, then the slot is skipped with a notification, and the next slot still runs.
-- [ ] A produced video is sent to upload-post with the slot time and time zone, and its status moves to `scheduled` then `published` with post IDs stored.
-- [ ] A paused profile or format gets no new jobs.
-- [ ] The health check raises one notification per problem, not one per run.
+- [x] Slot times are computed in the profile's time zone, including across daylight-saving changes.
+- [x] Running the tick twice enqueues each slot once.
+- [x] Slots rotate across live formats, and the test format receives its configured share.
+- [x] A production failure is retried, then the slot is skipped with a notification, and the next slot still runs.
+- [x] A produced video is sent to upload-post with the slot time and time zone, and its status moves to `scheduled` then `published` with post IDs stored.
+- [x] A paused profile or format gets no new jobs.
+- [x] The health check raises one notification per problem, not one per run.
 
 ## Edge cases
 

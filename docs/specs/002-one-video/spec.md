@@ -1,6 +1,6 @@
 # Spec 002: One video by hand
 
-- **Status:** approved
+- **Status:** done
 - **Plan:** `plan.md` sections 8 (step 2), 4.2–4.4, 5
 - **Decisions:** ADR 0004, 0006, 0008, 0009, 0014
 
@@ -31,15 +31,15 @@ For one profile and one format, the owner can build a template in chat with the 
 
 ## Acceptance criteria
 
-- [ ] A profile is created only when upload-post knows the username; otherwise a clear error.
-- [ ] Character timings are converted to word timings, caption groups and mouth shapes, including punctuation and repeated spaces.
-- [ ] The render script produces an MP4 of 1080×1920 with an audio track from the starter template and a props file (a real render, in a slow test).
-- [ ] A new format gets a template folder; saving a version freezes a copy and records it; a video records the version it used.
-- [ ] Producing a video with fakes for Claude, ElevenLabs and the renderer walks through every status and ends as `reviewed`.
-- [ ] A review that fails sends its problems to the video agent; a second failure marks the video `failed` and raises a notification.
-- [ ] Technical checks reject a video with the wrong size, no audio, or a duration far from the voiceover.
-- [ ] Publishing sends the profile username, both platforms, the caption and a URL to upload-post, stores the request ID, and does not send twice when retried.
-- [ ] The video agent can only write inside its format folder.
+- [x] A profile is created only when upload-post knows the username; otherwise a clear error.
+- [x] Character timings are converted to word timings, caption groups and mouth shapes, including punctuation and repeated spaces.
+- [x] The render script produces an MP4 of 1080×1920 with an audio track from the starter template and a props file (a real render, in a slow test).
+- [x] A new format gets a template folder; saving a version freezes a copy and records it; a video records the version it used.
+- [x] Producing a video with fakes for Claude, ElevenLabs and the renderer walks through every status and ends as `reviewed`.
+- [x] A review that fails sends its problems to the video agent; a second failure marks the video `failed` and raises a notification.
+- [x] Technical checks reject a video with the wrong size, no audio, or a duration far from the voiceover.
+- [x] Publishing sends the profile username, both platforms, the caption and a URL to upload-post, stores the request ID, and does not send twice when retried.
+- [x] The video agent can only write inside its format folder.
 
 ## Edge cases
 

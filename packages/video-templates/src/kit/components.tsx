@@ -124,7 +124,9 @@ export const Captions: React.FC<{
         display: "flex",
         flexWrap: "wrap",
         justifyContent: "center",
-        gap: "0 18px",
+        // The gap must stay wider than what the spoken word gains by growing, or a long
+        // word touches its neighbor and the two read as one.
+        gap: "0 0.34em",
         fontSize,
         fontWeight: 800,
         lineHeight: 1.15,
@@ -139,7 +141,7 @@ export const Captions: React.FC<{
           key={`${word.start}-${i}`}
           style={{
             color: i === active ? accent : "#ffffff",
-            transform: i === active ? "scale(1.08)" : "scale(1)",
+            transform: i === active ? "scale(1.04)" : "scale(1)",
             display: "inline-block",
           }}
         >

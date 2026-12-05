@@ -1,6 +1,6 @@
 # Spec 004: Research agents
 
-- **Status:** approved
+- **Status:** done
 - **Plan:** `plan.md` sections 8 (step 4), 3, 4.1, 4.2, 4.3
 - **Decisions:** ADR 0005, 0006, 0011
 
@@ -28,14 +28,14 @@ The competitor, format and hook research agents work from real evidence and save
 
 ## Acceptance criteria
 
-- [ ] The scraping client returns normalized videos for an account and for a hashtag, and reports a missing token as 'not configured', not as a crash.
-- [ ] Video analysis writes evenly spaced frames to the agent's folder and returns their paths with the caption.
-- [ ] Findings saved by an agent are listed by category and scope, and one agent's findings are not returned for another scope.
-- [ ] The format agent's `list_project_formats` returns other profiles' format names and statuses only.
-- [ ] `propose_format` creates a candidate format on that profile.
-- [ ] Approving a candidate enqueues the build job, which ends with the format `awaiting_approval` and sample videos attached.
-- [ ] Approving samples sets the format `live`; rejecting sets it `rejected` and keeps its record so it is not proposed again.
-- [ ] Going live is refused when the profile already has two live formats and one test format.
+- [x] The scraping client returns normalized videos for an account and for a hashtag, and reports a missing token as 'not configured', not as a crash.
+- [x] Video analysis writes evenly spaced frames to the agent's folder and returns their paths with the caption.
+- [x] Findings saved by an agent are listed by category and scope, and one agent's findings are not returned for another scope.
+- [x] The format agent's `list_project_formats` returns other profiles' format names and statuses only.
+- [x] `propose_format` creates a candidate format on that profile.
+- [x] Approving a candidate enqueues the build job, which ends with the format `awaiting_approval` and sample videos attached.
+- [x] Approving samples sets the format `live`; rejecting sets it `rejected` and keeps its record so it is not proposed again.
+- [x] Going live is refused when the profile already has two live formats and one test format.
 
 ## Edge cases
 

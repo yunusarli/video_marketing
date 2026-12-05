@@ -2,12 +2,12 @@
 
 Each task leaves `just check` passing.
 
-- [ ] Scraping client
-- [ ] Video analysis tool
-- [ ] Findings model and API
-- [ ] Competitor agent and background run
-- [ ] Format research agent and its tools
-- [ ] Hook research agent
-- [ ] Build-format job
-- [ ] Approvals and limits
-- [ ] Web: findings, agent chats, approvals
+- [x] Scraping client
+- [x] Video analysis tool
+- [x] Findings model and API
+- [x] Competitor agent and background run
+- [x] Format research agent and its tools
+- [x] Hook research agent
+- [x] Build-format job
+- [x] Approvals and limits
+- [x] Web: findings, agent chats, approvals
