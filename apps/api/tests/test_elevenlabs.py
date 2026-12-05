@@ -1,0 +1,139 @@
+import base64
+import json
+
+import httpx
+import pytest
+
+from vmp.clients.elevenlabs import ElevenLabsClient, ElevenLabsError, NotConfigured
+
+ALIGNMENT = {
+    "characters": ["H", "i", " ", "y", "o", "u"],
+    "character_start_times_seconds": [0.0, 0.1, 0.2, 0.3, 0.4, 0.5],
+    "character_end_times_seconds": [0.1, 0.2, 0.3, 0.4, 0.5, 0.7],
+}
+
+
+def ok_response() -> httpx.Response:
+    return httpx.Response(
+        200,
+        json={"audio_base64": base64.b64encode(b"MP3DATA").decode(), "alignment": ALIGNMENT},
+    )
+
+
+def client_with(handler, **kwargs) -> ElevenLabsClient:
+    return ElevenLabsClient(
+        "el-key", transport=httpx.MockTransport(handler), sleep=lambda s: None, **kwargs
+    )
+
+
+def test_synthesize_returns_audio_and_character_timings():
+    seen = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["path"] = request.url.path
+        seen["key"] = request.headers["xi-api-key"]
+        seen["body"] = json.loads(request.content)
+        seen["format"] = request.url.params["output_format"]
+        return ok_response()
+
+    speech = client_with(handler).synthesize("Hi you", voice_id="voice-1", model_id="model-x")
+
+    assert seen["path"] == "/v1/text-to-speech/voice-1/with-timestamps"
+    assert seen["key"] == "el-key"
+    assert seen["body"]["text"] == "Hi you"
+    assert seen["body"]["model_id"] == "model-x"
+    assert seen["format"] == "mp3_44100_128"
+    assert speech.audio == b"MP3DATA"
+    assert speech.characters == ["H", "i", " ", "y", "o", "u"]
+    assert speech.ends[-1] == 0.7
+    assert speech.duration == 0.7
+
+
+def test_a_rate_limit_is_retried_then_succeeds():
+    calls = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(1)
+        if len(calls) < 3:
+            return httpx.Response(
+                429, json={"detail": {"code": "rate_limit_exceeded", "message": "slow down"}}
+            )
+        return ok_response()
+
+    speech = client_with(handler).synthesize("Hi you", voice_id="v")
+    assert len(calls) == 3
+    assert speech.audio == b"MP3DATA"
+
+
+def test_a_rate_limit_that_persists_raises():
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(429, json={"detail": {"code": "rate_limit_exceeded", "message": "x"}})
+
+    with pytest.raises(ElevenLabsError) as excinfo:
+        client_with(handler).synthesize("Hi", voice_id="v")
+    assert excinfo.value.status_code == 429
+
+
+@pytest.mark.parametrize(
+    "status,code", [(401, "invalid_api_key"), (402, "insufficient_credits")]
+)
+def test_key_and_credit_errors_are_not_retried(status, code):
+    calls = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(1)
+        return httpx.Response(status, json={"detail": {"code": code, "message": "nope"}})
+
+    with pytest.raises(ElevenLabsError) as excinfo:
+        client_with(handler).synthesize("Hi", voice_id="v")
+    assert len(calls) == 1
+    assert excinfo.value.code == code
+    assert "nope" in str(excinfo.value)
+
+
+def test_a_validation_error_in_list_form_is_readable():
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(422, json={"detail": [{"loc": ["body", "text"], "msg": "too long"}]})
+
+    with pytest.raises(ElevenLabsError) as excinfo:
+        client_with(handler).synthesize("Hi", voice_id="v")
+    assert "too long" in str(excinfo.value)
+
+
+def test_a_response_without_timings_is_an_error():
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"audio_base64": base64.b64encode(b"x").decode()})
+
+    with pytest.raises(ElevenLabsError):
+        client_with(handler).synthesize("Hi", voice_id="v")
+
+
+def test_empty_text_is_refused_before_calling_the_service():
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise AssertionError("must not be called")
+
+    with pytest.raises(ElevenLabsError):
+        client_with(handler).synthesize("   ", voice_id="v")
+
+
+def test_a_client_without_a_key_says_it_is_not_configured():
+    with pytest.raises(NotConfigured):
+        ElevenLabsClient("").synthesize("Hi", voice_id="v")
+
+
+def test_list_voices():
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/v2/voices"
+        return httpx.Response(
+            200,
+            json={
+                "voices": [
+                    {"voice_id": "a1", "name": "Rachel", "labels": {"gender": "female"}},
+                    {"voice_id": "b2", "name": "Adam", "preview_url": "https://x/p.mp3"},
+                ]
+            },
+        )
+
+    voices = client_with(handler).list_voices()
+    assert [v["voice_id"] for v in voices] == ["a1", "b2"]
+    assert voices[1]["preview_url"] == "https://x/p.mp3"
