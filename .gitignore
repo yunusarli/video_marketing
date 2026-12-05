@@ -27,3 +27,9 @@ out/
 # OS and editor
 .DS_Store
 Thumbs.db
+
+# Local file storage (development)
+/storage/
+
+# TypeScript build cache
+*.tsbuildinfo
