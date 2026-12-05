@@ -1,0 +1,113 @@
+"""Tests for behavior that a mutation run showed no test was guarding."""
+
+import pytest
+
+from tests.fakes import Call, FakeAgentRunner, Say
+from vmp import models as m
+from vmp.agents import chat
+from vmp.agents.roles import Scope, build_request
+from vmp.agents.runner import run_tool
+from vmp.video import agents as video_agents
+from vmp.video import pipeline
+from vmp.video.review import review_video
+
+pytestmark = pytest.mark.anyio
+
+
+def add_video(db, fmt, **values):
+    video = m.Video(
+        project_id=fmt.project_id, profile_id=fmt.profile_id, format_id=fmt.id, **values
+    )
+    db.add(video)
+    db.commit()
+    return video
+
+
+def test_every_third_video_is_varied_but_a_sample_never_is(db, fmt, settings, monkeypatch):
+    monkeypatch.setattr(settings, "variation_every", 3)
+    videos = [add_video(db, fmt) for _ in range(3)]
+    sample = add_video(db, fmt, is_sample=True)
+
+    assert pipeline.should_vary(db, videos[-1]) is True
+    assert pipeline.should_vary(db, sample) is False
+
+
+def test_no_video_is_varied_when_variation_is_switched_off(db, fmt, settings, monkeypatch):
+    monkeypatch.setattr(settings, "variation_every", 0)
+    video = add_video(db, fmt)
+    assert pipeline.should_vary(db, video) is False
+
+
+async def test_a_rendered_file_that_cannot_be_read_fails_the_review(db, fmt, services, tmp_path):
+    video = add_video(db, fmt)
+    result = await review_video(video.id, tmp_path, tmp_path / "missing.mp4", 10.0, services)
+    assert result.passed is False
+    assert result.kind == "technical"
+    assert "cannot be read" in result.problems[0]
+
+
+def test_earlier_videos_are_listed_by_idea_or_else_by_script(db, fmt):
+    add_video(db, fmt, idea="The gym story", script="Long script one")
+    add_video(db, fmt, idea="", script="Only a script here")
+    lines = video_agents.recent_scripts(db, fmt)
+    assert sorted(lines) == ["- Only a script here", "- The gym story"]
+
+
+async def test_the_intake_agent_fills_an_empty_category_but_keeps_a_set_one(db, workspace):
+    named = m.Project(workspace_id=workspace.id, name="Amora", category="Dating")
+    blank = m.Project(workspace_id=workspace.id, name="Other", category="")
+    db.add_all([named, blank])
+    db.commit()
+    for project in (named, blank):
+        request = build_request(db, "intake", Scope(project.id), "hi")
+        is_error, text = await run_tool(
+            request, "save_project_profile", {"profile": {"category": "Games"}}
+        )
+        assert not is_error, text
+    db.expire_all()
+    assert db.get(m.Project, named.id).category == "Dating"
+    assert db.get(m.Project, blank.id).category == "Games"
+
+
+async def test_a_background_turn_matches_each_tool_result_to_its_call(db, project):
+    runner = FakeAgentRunner().on(
+        "intake",
+        [
+            Call("save_project_profile", {"profile": {}}),  # refused: empty
+            Call("save_project_profile", {"profile": {"audience": "students"}}),
+            Say("Done"),
+        ],
+    )
+    session = chat.get_or_create_session(db, "intake", project_id=project.id)
+    db.commit()
+
+    result = await chat.run_turn(session.id, "go", runner)
+
+    assert [c["is_error"] for c in result.tool_calls] == [True, False]
+    assert result.called("save_project_profile")
+
+
+def test_profile_videos_can_be_filtered_by_status(client, db, fmt):
+    add_video(db, fmt, status="published")
+    add_video(db, fmt, status="skipped")
+    url = f"/api/profiles/{fmt.profile_id}/videos"
+    assert len(client.get(url).json()) == 2
+    only = client.get(url, params={"video_status": "skipped"}).json()
+    assert [v["status"] for v in only] == ["skipped"]
+
+
+def test_a_videos_posts_are_listed_tiktok_first(client, db, fmt):
+    video = add_video(db, fmt, status="published")
+    for platform in ("instagram", "tiktok"):
+        db.add(
+            m.Post(
+                project_id=fmt.project_id,
+                profile_id=fmt.profile_id,
+                video_id=video.id,
+                platform=platform,
+                status="published",
+            )
+        )
+    db.commit()
+    body = client.get(f"/api/videos/{video.id}").json()
+    assert [p["platform"] for p in body["posts"]] == ["tiktok", "instagram"]
