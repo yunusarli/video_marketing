@@ -2,10 +2,11 @@
 
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
+from datetime import timedelta
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from vmp import models as m
@@ -46,6 +47,31 @@ def get_or_create_session(
     return session
 
 
+def _add_message(
+    db: Session, session_id: UUID, role: str, content: str, events: list[Any] | None = None
+) -> None:
+    """Store a message, stamped later than every earlier message of its chat.
+
+    Two messages saved in the same instant would otherwise have no order of their own.
+    """
+    latest = db.scalar(
+        select(func.max(m.Message.created_at)).where(m.Message.session_id == session_id)
+    )
+    moment = m.now()
+    if latest is not None and latest >= moment:
+        moment = latest + timedelta(microseconds=1)
+    db.add(
+        m.Message(
+            session_id=session_id,
+            role=role,
+            content=content,
+            events=events or [],
+            created_at=moment,
+        )
+    )
+    db.flush()
+
+
 def list_messages(db: Session, session_id: UUID) -> list[m.Message]:
     return list(
         db.scalars(
@@ -82,7 +108,7 @@ async def send(
         role, scope, resume = session.role, scope_of(session), session.sdk_session_id or None
         session.status = "running"
         if store_user_message:
-            db.add(m.Message(session_id=session_id, role="user", content=text))
+            _add_message(db, session_id, "user", text)
 
     attempts = [resume, None] if resume else [None]
     texts: list[str] = []
@@ -139,17 +165,13 @@ async def send(
             session.sdk_session_id = new_session_id
         reply = "\n\n".join(t for t in texts if t)
         if reply or tool_events:
-            db.add(
-                m.Message(
-                    session_id=session_id, role="assistant", content=reply, events=tool_events
-                )
-            )
+            _add_message(db, session_id, "assistant", reply, tool_events)
         project = db.get(m.Project, scope.project_id)
         if not error and project is not None:
             # The agent works again: a later failure is a new problem and is reported again.
             resolve(db, project.workspace_id, f"agent_error:{session_id}")
         if error:
-            db.add(m.Message(session_id=session_id, role="system", content=f"Error: {error}"))
+            _add_message(db, session_id, "system", f"Error: {error}")
             notify_project(
                 db,
                 scope.project_id,

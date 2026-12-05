@@ -174,3 +174,21 @@ def test_chat_without_claude_credentials_says_so(client, project):
     ) as response:
         body = "".join(response.iter_text())
     assert "not configured" in body
+
+
+async def test_messages_saved_in_the_same_instant_keep_their_order(db, project, monkeypatch):
+    from datetime import UTC, datetime
+
+    instant = datetime(2026, 12, 6, 12, 0, tzinfo=UTC)
+    monkeypatch.setattr(m, "now", lambda: instant)
+    monkeypatch.setattr(m.Message.__table__.c.created_at.default, "arg", lambda context: instant)
+    runner = FakeAgentRunner().on("intake", [Say("Answer")])
+    session = chat.get_or_create_session(db, "intake", project_id=project.id)
+    db.commit()
+
+    for number in range(6):
+        await collect(chat.send(session.id, f"Question {number}", runner))
+
+    db.expire_all()
+    roles = [x.role for x in chat.list_messages(db, session.id)]
+    assert roles == ["user", "assistant"] * 6
