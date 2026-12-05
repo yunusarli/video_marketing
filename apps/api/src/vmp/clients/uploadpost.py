@@ -211,7 +211,9 @@ class UploadPostClient:
                     status=str(status),
                     platform_post_id=str(item.get("platform_post_id") or item.get("post_id") or ""),
                     post_url=str(item.get("post_url") or item.get("url") or ""),
-                    error=str(item.get("message") or item.get("error") or "") if not success else "",
+                    error=str(item.get("message") or item.get("error") or "")
+                    if not success
+                    else "",
                 )
         mapping = body.get("platforms")
         if isinstance(mapping, dict):
@@ -226,7 +228,9 @@ class UploadPostClient:
                     if item.get("status") == "failed"
                     else "",
                 )
-        return UploadStatus(status=str(body.get("status") or "pending"), platforms=platforms, raw=body)
+        return UploadStatus(
+            status=str(body.get("status") or "pending"), platforms=platforms, raw=body
+        )
 
     def post_analytics(self, request_id: str, platform: str) -> dict[str, Any]:
         body = self._request(

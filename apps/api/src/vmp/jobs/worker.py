@@ -41,7 +41,8 @@ def run_once(
             return True
         log.info("job %s %s attempt %s", job.kind, job.id, job.attempts)
         try:
-            result = handler(dict(job.payload))
+            payload = {**job.payload, "_attempt": job.attempts, "_max_attempts": job.max_attempts}
+            result = handler(payload)
             if inspect.isawaitable(result):
                 asyncio.run(_await(result))
         except queue.GiveUp as exc:

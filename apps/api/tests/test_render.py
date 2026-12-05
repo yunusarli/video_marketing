@@ -44,7 +44,8 @@ def test_a_failing_render_raises_with_the_scripts_error(tmp_path):
     package = tmp_path / "pkg"
     package.mkdir()
     (package / "render.mjs").write_text(
-        'process.stdout.write(JSON.stringify({ok:false,error:"Module not found: ./Missing"})+"\\n");'
+        "process.stdout.write(JSON.stringify("
+        '{ok:false,error:"Module not found: ./Missing"})+"\\n");'
         "process.exit(1);",
         encoding="utf-8",
     )
@@ -76,8 +77,18 @@ def test_the_starter_template_renders_a_vertical_video_with_audio(tmp_path: Path
     public = tmp_path / "public"
     public.mkdir()
     subprocess.run(
-        ["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=frequency=330:duration=3",
-         "-q:a", "5", str(public / "audio.mp3")],
+        [
+            "ffmpeg",
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=330:duration=3",
+            "-q:a",
+            "5",
+            str(public / "audio.mp3"),
+        ],
         check=True,
     )
 

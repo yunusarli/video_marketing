@@ -19,7 +19,12 @@ TIKTOK_ITEMS = [
         "createTimeISO": "2026-11-20T10:00:00.000Z",
         "hashtags": [{"name": "dating"}, {"name": "texting"}],
     },
-    {"id": "7401", "text": "low", "playCount": 900, "webVideoUrl": "https://www.tiktok.com/@coach/video/7401"},
+    {
+        "id": "7401",
+        "text": "low",
+        "playCount": 900,
+        "webVideoUrl": "https://www.tiktok.com/@coach/video/7401",
+    },
 ]
 
 INSTAGRAM_ITEMS = [

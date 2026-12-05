@@ -103,7 +103,16 @@ def make_test_video(
     command = ["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"color=c=0x224488:s={size}:r=5"]
     if audio:
         command += ["-f", "lavfi", "-i", "sine=frequency=440"]
-    command += ["-t", str(seconds), "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p"]
+    command += [
+        "-t",
+        str(seconds),
+        "-c:v",
+        "libx264",
+        "-preset",
+        "ultrafast",
+        "-pix_fmt",
+        "yuv420p",
+    ]
     if audio:
         command += ["-c:a", "aac", "-shortest"]
     subprocess.run([*command, str(path)], check=True)
@@ -139,8 +148,19 @@ class FakeRenderer:
             raise RenderError(self.error)
         out.parent.mkdir(parents=True, exist_ok=True)
         subprocess.run(
-            ["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=0x224488:s=270x480",
-             "-frames:v", "1", str(out)],
+            [
+                "ffmpeg",
+                "-v",
+                "error",
+                "-y",
+                "-f",
+                "lavfi",
+                "-i",
+                "color=c=0x224488:s=270x480",
+                "-frames:v",
+                "1",
+                str(out),
+            ],
             check=True,
         )
         return RenderInfo(path=out, width=1080, height=1920, fps=30, frames=1)
@@ -237,3 +257,24 @@ class FakeUploadPost:
 
     def cancel_scheduled(self, job_id: str) -> None:
         self.cancelled.append(job_id)
+
+
+class FakeScraper:
+    def __init__(self) -> None:
+        self.configured = True
+        self.videos: list[dict[str, Any]] = []
+        self.calls: list[tuple[str, str, str, int]] = []
+
+    def _answer(self, kind: str, platform: str, name: str, limit: int) -> list[dict[str, Any]]:
+        from vmp.clients.scraper import NotConfigured
+
+        if not self.configured:
+            raise NotConfigured()
+        self.calls.append((kind, platform, name, limit))
+        return self.videos
+
+    def account_videos(self, platform: str, handle: str, limit: int = 20):
+        return self._answer("account", platform, handle, limit)
+
+    def hashtag_videos(self, platform: str, hashtag: str, limit: int = 20):
+        return self._answer("hashtag", platform, hashtag, limit)

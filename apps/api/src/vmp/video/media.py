@@ -40,7 +40,16 @@ def probe(path: Path) -> MediaInfo:
     if not path.is_file():
         raise MediaError(f"file not found: {path}")
     out = _run(
-        ["ffprobe", "-v", "error", "-print_format", "json", "-show_streams", "-show_format", str(path)]
+        [
+            "ffprobe",
+            "-v",
+            "error",
+            "-print_format",
+            "json",
+            "-show_streams",
+            "-show_format",
+            str(path),
+        ]
     )
     data = json.loads(out or "{}")
     streams = data.get("streams") or []
@@ -98,8 +107,21 @@ def extract_frames(path: Path, out_dir: Path, count: int = 6, width: int = 540) 
         target = out_dir / f"frame-{index + 1:02d}-at-{time:.1f}s.jpg"
         _run(
             [
-                "ffmpeg", "-v", "error", "-y", "-ss", f"{time:.3f}", "-i", str(path),
-                "-frames:v", "1", "-vf", f"scale={width}:-2", "-q:v", "4", str(target),
+                "ffmpeg",
+                "-v",
+                "error",
+                "-y",
+                "-ss",
+                f"{time:.3f}",
+                "-i",
+                str(path),
+                "-frames:v",
+                "1",
+                "-vf",
+                f"scale={width}:-2",
+                "-q:v",
+                "4",
+                str(target),
             ]
         )
         if target.is_file():
@@ -130,4 +152,36 @@ def download(url: str, target: Path, max_bytes: int = 200 * 1024 * 1024) -> Path
     except MediaError:
         target.unlink(missing_ok=True)
         raise
+    return target
+
+
+PAGE_HOSTS = ("tiktok.com", "instagram.com", "youtube.com", "youtu.be")
+
+
+def fetch_video(url: str, target: Path) -> Path:
+    """Save the video behind a link: a direct file, or a TikTok, Instagram or YouTube page."""
+    from urllib.parse import urlparse
+
+    host = (urlparse(url).hostname or "").lower()
+    if not any(host == h or host.endswith("." + h) for h in PAGE_HOSTS):
+        return download(url, target)
+    import yt_dlp
+
+    target.parent.mkdir(parents=True, exist_ok=True)
+    options = {
+        "outtmpl": str(target),
+        "format": "mp4/best",
+        "quiet": True,
+        "no_warnings": True,
+        "noplaylist": True,
+        "max_filesize": 200 * 1024 * 1024,
+        "overwrites": True,
+    }
+    try:
+        with yt_dlp.YoutubeDL(options) as downloader:  # type: ignore[arg-type]
+            downloader.download([url])
+    except Exception as exc:
+        raise MediaError(f"download failed: {exc}") from exc
+    if not target.is_file():
+        raise MediaError("download failed: the page gave no video file")
     return target

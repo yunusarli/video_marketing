@@ -74,9 +74,7 @@ def test_a_rate_limit_that_persists_raises():
     assert excinfo.value.status_code == 429
 
 
-@pytest.mark.parametrize(
-    "status,code", [(401, "invalid_api_key"), (402, "insufficient_credits")]
-)
+@pytest.mark.parametrize("status,code", [(401, "invalid_api_key"), (402, "insufficient_credits")])
 def test_key_and_credit_errors_are_not_retried(status, code):
     calls = []
 

@@ -86,9 +86,9 @@ def normalize(platform: str, item: dict[str, Any]) -> dict[str, Any] | None:
             "hashtags": _hashtags(item.get("hashtags")),
         }
     else:
-        is_video = bool(
-            _first(item, "videoUrl", "videoPlayCount", "videoViewCount")
-        ) or str(item.get("type", "")).lower() in ("video", "reel")
+        is_video = bool(_first(item, "videoUrl", "videoPlayCount", "videoViewCount")) or str(
+            item.get("type", "")
+        ).lower() in ("video", "reel")
         if not is_video:
             return None
         video = {

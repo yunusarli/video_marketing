@@ -1,9 +1,9 @@
 """Profile workspaces on disk and versioned templates (ADR-0014).
 
-    <WORKSPACES_DIR>/<project>/profiles/<profile>/formats/<format>/
-        template/        the working template
-        versions/v<N>/   frozen copies
-        videos/<video>/  template copy, public/ (audio, images), props.json, out.mp4, frames/
+<WORKSPACES_DIR>/<project>/profiles/<profile>/formats/<format>/
+    template/        the working template
+    versions/v<N>/   frozen copies
+    videos/<video>/  template copy, public/ (audio, images), props.json, out.mp4, frames/
 """
 
 import hashlib
@@ -112,9 +112,12 @@ def save_version(db: Session, fmt: m.Format, note: str = "") -> m.TemplateVersio
     if latest is not None and latest.content_hash == digest:
         fmt.current_template_version = latest.number
         return latest
-    number = (db.scalar(
-        select(func.max(m.TemplateVersion.number)).where(m.TemplateVersion.format_id == fmt.id)
-    ) or 0) + 1
+    number = (
+        db.scalar(
+            select(func.max(m.TemplateVersion.number)).where(m.TemplateVersion.format_id == fmt.id)
+        )
+        or 0
+    ) + 1
     _copy(folder, version_dir(fmt, number))
     version = m.TemplateVersion(
         project_id=fmt.project_id,
@@ -159,7 +162,9 @@ def reset_video_template(video: m.Video, fmt: m.Format) -> None:
         _copy(version_dir(fmt, video.template_version), video_dir(video) / "template")
 
 
-def promote_video_template(db: Session, video: m.Video, fmt: m.Format, note: str) -> m.TemplateVersion:
+def promote_video_template(
+    db: Session, video: m.Video, fmt: m.Format, note: str
+) -> m.TemplateVersion:
     """Make the video's (fixed) template copy the format's template, as a new version."""
     _copy(video_dir(video) / "template", template_dir(fmt))
     return save_version(db, fmt, note)

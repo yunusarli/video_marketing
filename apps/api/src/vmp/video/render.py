@@ -51,7 +51,9 @@ class NodeRenderer:
         self.timeout = timeout
         self._slots = threading.BoundedSemaphore(max_parallel)
 
-    def _run(self, template: Path, props: dict[str, Any], public_dir: Path, extra: list[str], out: Path) -> RenderInfo:
+    def _run(
+        self, template: Path, props: dict[str, Any], public_dir: Path, extra: list[str], out: Path
+    ) -> RenderInfo:
         script = self.package_dir / "render.mjs"
         if not script.is_file():
             raise RenderError(f"render script not found at {script}")
@@ -59,10 +61,14 @@ class NodeRenderer:
         props_file = out.parent / f"{out.stem}.props.json"
         props_file.write_text(json.dumps(props), encoding="utf-8")
         command = [
-            "node", str(script),
-            "--entry", str(template),
-            "--props", str(props_file),
-            "--public", str(public_dir),
+            "node",
+            str(script),
+            "--entry",
+            str(template),
+            "--props",
+            str(props_file),
+            "--public",
+            str(public_dir),
             *extra,
         ]
         with self._slots:
@@ -103,7 +109,9 @@ class NodeRenderer:
             frames=int(payload.get("durationInFrames", 0)),
         )
 
-    def render(self, template: Path, props: dict[str, Any], public_dir: Path, out: Path) -> RenderInfo:
+    def render(
+        self, template: Path, props: dict[str, Any], public_dir: Path, out: Path
+    ) -> RenderInfo:
         return self._run(template, props, public_dir, ["--out", str(out)], out)
 
     def still(

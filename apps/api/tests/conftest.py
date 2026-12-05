@@ -176,7 +176,7 @@ def fmt(db, project, profile):
 @pytest.fixture
 def services(settings):
     """Fakes for every external boundary, installed for the duration of the test."""
-    from tests.fakes import FakeAgentRunner, FakeRenderer, FakeTTS, FakeUploadPost
+    from tests.fakes import FakeAgentRunner, FakeRenderer, FakeScraper, FakeTTS, FakeUploadPost
     from vmp.services import Services, set_services
     from vmp.storage import LocalStorage
 
@@ -186,7 +186,7 @@ def services(settings):
         uploadpost=FakeUploadPost(),
         renderer=FakeRenderer(),
         storage=LocalStorage(settings.storage_dir, settings.public_base_url),
-        scraper=None,
+        scraper=FakeScraper(),
     )
     set_services(fakes)
     yield fakes

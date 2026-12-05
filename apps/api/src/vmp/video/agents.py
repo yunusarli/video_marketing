@@ -155,7 +155,11 @@ Recent videos in this format (do not repeat these):
                         "on_screen_text": {
                             "type": "array",
                             "items": obj(
-                                {"text": STR, "start": {"type": "number"}, "end": {"type": "number"}},
+                                {
+                                    "text": STR,
+                                    "start": {"type": "number"},
+                                    "end": {"type": "number"},
+                                },
                                 ["text", "start", "end"],
                             ),
                         },

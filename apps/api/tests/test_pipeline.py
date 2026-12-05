@@ -27,10 +27,17 @@ def fail_review(*problems: str):
 
 @pytest.fixture
 def video(db, fmt):
-    db.add(m.Hook(project_id=fmt.project_id, profile_id=fmt.profile_id, format_id=fmt.id,
-                  text="Stop texting like this"))
-    video = m.Video(project_id=fmt.project_id, profile_id=fmt.profile_id, format_id=fmt.id,
-                    is_sample=True)
+    db.add(
+        m.Hook(
+            project_id=fmt.project_id,
+            profile_id=fmt.profile_id,
+            format_id=fmt.id,
+            text="Stop texting like this",
+        )
+    )
+    video = m.Video(
+        project_id=fmt.project_id, profile_id=fmt.profile_id, format_id=fmt.id, is_sample=True
+    )
     db.add(video)
     db.commit()
     return video
@@ -92,10 +99,20 @@ async def test_project_screenshots_are_copied_into_the_video_and_listed(
     db, video, services, project
 ):
     services.storage.save("projects/x/home.png", PNG, "image/png")
-    db.add(m.ProjectAsset(project_id=project.id, kind="screenshot", filename="home.png",
-                          storage_key="projects/x/home.png", content_type="image/png", size=len(PNG)))
+    db.add(
+        m.ProjectAsset(
+            project_id=project.id,
+            kind="screenshot",
+            filename="home.png",
+            storage_key="projects/x/home.png",
+            content_type="image/png",
+            size=len(PNG),
+        )
+    )
     db.commit()
-    services.runner.on("scriptwriter", [Call("submit_script", {**SCRIPT, "screenshots": ["home.png"]})])
+    services.runner.on(
+        "scriptwriter", [Call("submit_script", {**SCRIPT, "screenshots": ["home.png"]})]
+    )
     services.runner.on("reviewer", PASS)
 
     await produce(video.id, services)
@@ -108,7 +125,9 @@ async def test_project_screenshots_are_copied_into_the_video_and_listed(
 
 async def test_review_problems_go_to_the_video_agent_which_fixes_the_code(db, video, services):
     services.runner.on("scriptwriter", SUBMIT)
-    services.runner.on("reviewer", fail_review("frame-03: the caption runs off the right edge"), PASS)
+    services.runner.on(
+        "reviewer", fail_review("frame-03: the caption runs off the right edge"), PASS
+    )
     services.runner.on("video_fix", [Call("decide", {"action": "fix", "note": "Wrapped captions"})])
 
     status = await produce(video.id, services)
@@ -229,7 +248,10 @@ async def test_an_agent_that_submits_no_script_fails_the_video(db, video, servic
 async def test_an_invalid_script_is_refused_by_the_tool(db, video, services):
     services.runner.on(
         "scriptwriter",
-        [Call("submit_script", {"script": "Too short", "caption": "x"}), Call("submit_script", SCRIPT)],
+        [
+            Call("submit_script", {"script": "Too short", "caption": "x"}),
+            Call("submit_script", SCRIPT),
+        ],
     )
     services.runner.on("reviewer", PASS)
     assert await produce(video.id, services) == "reviewed"
@@ -239,7 +261,9 @@ async def test_an_invalid_script_is_refused_by_the_tool(db, video, services):
 
 
 async def test_a_bad_elevenlabs_key_fails_the_video_with_the_reason(db, video, services):
-    services.tts.error = ElevenLabsError("ElevenLabs answered 401: invalid key", 401, "invalid_api_key")
+    services.tts.error = ElevenLabsError(
+        "ElevenLabs answered 401: invalid key", 401, "invalid_api_key"
+    )
     services.runner.on("scriptwriter", SUBMIT)
 
     assert await produce(video.id, services) == "failed"
@@ -328,12 +352,24 @@ async def test_the_fixing_agent_is_confined_to_the_videos_folder(db, video, serv
 
 
 def test_hooks_rotate_least_recently_used_first(db, fmt):
-    old = m.Hook(project_id=fmt.project_id, profile_id=fmt.profile_id, format_id=fmt.id,
-                 text="used long ago", last_used_at=m.now().replace(year=2020), use_count=3)
-    fresh = m.Hook(project_id=fmt.project_id, profile_id=fmt.profile_id, format_id=fmt.id,
-                   text="never used")
-    retired = m.Hook(project_id=fmt.project_id, profile_id=fmt.profile_id, format_id=fmt.id,
-                     text="retired", status="retired")
+    old = m.Hook(
+        project_id=fmt.project_id,
+        profile_id=fmt.profile_id,
+        format_id=fmt.id,
+        text="used long ago",
+        last_used_at=m.now().replace(year=2020),
+        use_count=3,
+    )
+    fresh = m.Hook(
+        project_id=fmt.project_id, profile_id=fmt.profile_id, format_id=fmt.id, text="never used"
+    )
+    retired = m.Hook(
+        project_id=fmt.project_id,
+        profile_id=fmt.profile_id,
+        format_id=fmt.id,
+        text="retired",
+        status="retired",
+    )
     db.add_all([old, fresh, retired])
     db.commit()
 

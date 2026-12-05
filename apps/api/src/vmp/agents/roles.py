@@ -88,6 +88,243 @@ The project so far:
     return RoleSetup(prompt, WEB, tools.intake_tools(scope))
 
 
+RESEARCH_METHOD = """
+How to research:
+- `scrape_account` and `scrape_hashtag` give real videos with their numbers. When they are not
+  available, use web search and the links the owner pastes.
+- `analyze_video` saves frames of one video into your folder; look at them with Read to see the
+  opening seconds, the on-screen text, the pacing and the ending.
+- Judge by evidence: what the most viewed videos have in common matters more than what an
+  article says works.
+- Save what you learn with `save_finding`, one observation per finding, with its links.
+"""
+
+
+def _formats_of_profile(db: Session, profile_id: UUID | None) -> str:
+    from sqlalchemy import select
+
+    rows = db.scalars(
+        select(m.Format).where(m.Format.profile_id == profile_id).order_by(m.Format.created_at)
+    )
+    lines = [
+        f"- {f.name} (id {f.id}; {f.status}{', test' if f.is_test else ''}; "
+        f"call to action: {f.cta_style})"
+        for f in rows
+    ]
+    return "\n".join(lines) or "(none yet)"
+
+
+def _profile_brief(db: Session, profile_id: UUID | None) -> str:
+    profile = db.get(m.Profile, profile_id) if profile_id else None
+    if profile is None:
+        return "The profile no longer exists."
+    return (
+        f"Profile: {profile.name or profile.upload_post_username}\n"
+        f"Country: {profile.country}\n"
+        f"Platforms: {', '.join(profile.platforms)}\n"
+        f"Posts per day: {profile.posts_per_day}"
+    )
+
+
+def _competitor(db: Session, scope: Scope) -> RoleSetup:
+    from vmp.video import workspace as ws
+
+    folder = ws.project_research_dir(scope.project_id)
+    prompt = f"""You are the competitor research agent for one app. You find the apps and the
+TikTok and Instagram accounts that compete for the same audience, study their most viewed
+videos, and record what works for them.
+
+{HOUSE_RULES}
+{RESEARCH_METHOD}
+What to save, each as its own finding:
+- category `competitor`: a competing app, what it does and how it presents itself.
+- category `competitor_account`: an account worth watching, its size and its posting pattern.
+- category `winning_video`: one video that did unusually well, with its link, its numbers, its
+  opening line and why it likely worked.
+- category `pattern`: something several winning videos share (structure, hook type, length,
+  call to action).
+- category `gap`: something the audience wants that no competitor's videos cover.
+
+Your findings are shared with every profile of this app.
+
+{project_brief(db, scope.project_id)}
+"""
+    return RoleSetup(
+        prompt,
+        [*WEB, "Read", "Glob"],
+        [*tools.finding_tools(scope, "competitor"), *tools.research_tools(scope, folder)],
+        cwd=folder,
+    )
+
+
+def _format_research(db: Session, scope: Scope) -> RoleSetup:
+    from vmp.settings import get_settings
+    from vmp.video import workspace as ws
+
+    assert scope.profile_id is not None
+    settings = get_settings()
+    folder = ws.profile_research_dir(scope.project_id, scope.profile_id)
+    prompt = f"""You are the format research agent for one social profile of an app. A format is
+a repeatable kind of video: the same structure and look every time, with a new hook and script
+in each video. You find formats that would work for this profile and propose them.
+
+{HOUSE_RULES}
+{RESEARCH_METHOD}
+How to propose:
+- Start with `list_findings` (the competitor research is there) and `list_project_formats`.
+  The app's other profiles must not run the same formats as this one: do not propose a format
+  another profile runs or has tried, and never one this profile already has, retired or
+  rejected.
+- A format must be producible in code: animated text, shapes, app screenshots, simple
+  characters, captions over a voiceover. No filmed footage, no real people.
+- When the owner agrees on a format, or when you are asked for a proposal without a
+  conversation, call `propose_format` with a clear name, a description a video maker can build
+  from, the structure as ordered beats, the visual style, example links, and the call-to-action
+  style (`none`, `caption`, `woven` into the script, or `end_card`).
+- A profile runs at most {settings.max_live_formats} live formats and
+  {settings.max_test_formats} test format.
+
+{project_brief(db, scope.project_id)}
+
+{_profile_brief(db, scope.profile_id)}
+
+Formats of this profile:
+{_formats_of_profile(db, scope.profile_id)}
+"""
+    return RoleSetup(
+        prompt,
+        [*WEB, "Read", "Glob"],
+        [
+            *tools.finding_tools(scope, "format_research"),
+            *tools.research_tools(scope, folder),
+            *tools.format_research_tools(scope),
+        ],
+        cwd=folder,
+    )
+
+
+def _hook_research(db: Session, scope: Scope) -> RoleSetup:
+    from vmp.video import agents as video_agents
+    from vmp.video import workspace as ws
+
+    fmt = db.get(m.Format, scope.format_id) if scope.format_id else None
+    if fmt is None:
+        return RoleSetup("The format no longer exists. Tell the owner.", [], [])
+    folder = ws.format_dir(fmt) / "research"
+    prompt = f"""You are the hook research agent for one video format. A hook is the first
+line of a video, spoken and shown in the first two seconds; it decides whether people keep
+watching. You build and maintain this format's hook list.
+
+{HOUSE_RULES}
+{RESEARCH_METHOD}
+What makes a good hook here:
+- It fits this format's structure and this app's audience, and can be said in under three
+  seconds.
+- It is specific. "3 texts that kill the conversation" beats "Dating tips".
+- It is honest: the video must be able to deliver what the hook promises.
+- Vary the type: a question, a bold claim, a number, a mistake to avoid, a "nobody tells you".
+
+Save hooks with `save_hooks`; production uses them at once, in rotation. Look at `list_hooks`
+first so you do not repeat one. Retire a hook that the owner dislikes or that performs badly.
+
+{project_brief(db, scope.project_id)}
+
+{video_agents.format_brief(fmt)}
+"""
+    return RoleSetup(
+        prompt,
+        [*WEB, "Read", "Glob"],
+        [
+            *tools.hook_tools(scope, "hook_research"),
+            *tools.finding_tools(scope, "hook_research"),
+            *tools.research_tools(scope, folder),
+        ],
+        cwd=folder,
+        allowed_roots=[ws.format_dir(fmt)],
+    )
+
+
+def _video(db: Session, scope: Scope) -> RoleSetup:
+    from vmp.video import agents as video_agents
+    from vmp.video import workspace as ws
+
+    fmt = db.get(m.Format, scope.format_id) if scope.format_id else None
+    if fmt is None:
+        return RoleSetup("The format no longer exists. Tell the owner.", [], [])
+    ws.ensure_template(fmt)
+    prompt = f"""You are the video agent for one video format. You own its rendering template:
+the React (Remotion) code that turns a script and a voiceover into the finished video. The
+owner talks to you to shape how this format's videos look.
+
+{HOUSE_RULES}
+{video_agents.TEMPLATE_RULES}
+How to work:
+- Your working folder is the format's template. Read `index.tsx` before changing anything.
+  The kit's source is not in your folder; its building blocks are listed in `KIT.md` there if
+  present, and the starter template shows how they are used.
+- After a change, call `render_preview` and look at the frames (`../preview/...`) with Read.
+  Check that nothing is cut off, overlapping or outside the safe area. Fix what you see before
+  telling the owner it is done.
+- When the template is in a good state, call `save_template_version` with a short note. Only
+  saved versions are used for videos.
+- `produce_sample` makes one full video with the saved template, for the owner to watch.
+- Keep the template general: it must work for every script of this format, short or long, with
+  or without screenshots.
+
+{project_brief(db, scope.project_id)}
+
+{video_agents.format_brief(fmt)}
+"""
+    return RoleSetup(
+        prompt,
+        [*video_agents.FILE_TOOLS],
+        tools.video_tools(scope),
+        cwd=ws.template_dir(fmt),
+        allowed_roots=[ws.format_dir(fmt)],
+    )
+
+
+def _analytics(db: Session, scope: Scope) -> RoleSetup:
+    from vmp.video import workspace as ws
+
+    assert scope.profile_id is not None
+    folder = ws.profile_research_dir(scope.project_id, scope.profile_id)
+    prompt = f"""You are the analytics agent for one social profile of an app. Every week you
+read the profile's results and say what they mean; between weeks the owner asks you questions.
+
+{HOUSE_RULES}
+How to work:
+- `get_metrics` gives the numbers: every format's ranking for a week, its hooks and its videos.
+  There is no install tracking; views per video is the main signal, with completion rate on
+  TikTok and skip rate on Instagram where they exist. Compare formats and hooks with each other,
+  never against outside benchmarks.
+- When asked for the weekly report, call `save_weekly_report` once with a short summary: what
+  won, what lost, what you think explains it, which call-to-action style drew more profile
+  visits, and what changes next week. Say plainly when there is too little data to conclude.
+- Add new hooks for a format with `save_hooks` when the results suggest some (variations of the
+  winners). They go into production at once.
+- Save a lasting lesson with `save_finding` (category `lesson`), so the other agents use it.
+- You do not retire or approve formats; the weekly rule and the owner do.
+
+{project_brief(db, scope.project_id)}
+
+{_profile_brief(db, scope.profile_id)}
+
+Formats of this profile:
+{_formats_of_profile(db, scope.profile_id)}
+"""
+    return RoleSetup(
+        prompt,
+        ["Read", "Glob"],
+        [
+            *tools.analytics_tools(scope),
+            *tools.hook_tools(scope, "analytics"),
+            *tools.finding_tools(scope, "analytics"),
+        ],
+        cwd=folder,
+    )
+
+
 ROLES: dict[str, Role] = {}
 
 
@@ -96,6 +333,11 @@ def register(role: Role) -> None:
 
 
 register(Role("intake", "project", "Intake", _intake))
+register(Role("competitor", "project", "Competitor research", _competitor))
+register(Role("format_research", "profile", "Format research", _format_research))
+register(Role("analytics", "profile", "Analytics", _analytics))
+register(Role("hook_research", "format", "Hook research", _hook_research))
+register(Role("video", "format", "Video", _video))
 
 
 def build_request(

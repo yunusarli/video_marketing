@@ -132,7 +132,9 @@ def format_for_slot(db: Session, profile: m.Profile, slot: datetime) -> m.Format
         return tests[index % len(tests)]
     if tests and index % share == share - 1:
         return tests[(index // share) % len(tests)]
-    normal_index = index - (index // share + (1 if index % share == share - 1 else 0)) if tests else index
+    normal_index = (
+        index - (index // share + (1 if index % share == share - 1 else 0)) if tests else index
+    )
     return normal[normal_index % len(normal)]
 
 

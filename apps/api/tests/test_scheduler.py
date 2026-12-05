@@ -58,8 +58,14 @@ def test_slots_exclude_the_start_and_include_the_end(db, profile):
 
 
 def add_format(db, profile, name, *, status="live", is_test=False, paused=False) -> m.Format:
-    fmt = m.Format(project_id=profile.project_id, profile_id=profile.id, name=name,
-                   status=status, is_test=is_test, paused=paused)
+    fmt = m.Format(
+        project_id=profile.project_id,
+        profile_id=profile.id,
+        name=name,
+        status=status,
+        is_test=is_test,
+        paused=paused,
+    )
     db.add(fmt)
     db.commit()
     return fmt

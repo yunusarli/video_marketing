@@ -22,7 +22,9 @@ def test_requests_carry_the_api_key():
 
     def handler(request: httpx.Request) -> httpx.Response:
         seen["auth"] = request.headers["authorization"]
-        return httpx.Response(200, json={"profile": {"username": "amora_us", "social_accounts": {}}})
+        return httpx.Response(
+            200, json={"profile": {"username": "amora_us", "social_accounts": {}}}
+        )
 
     client_with(handler).get_profile("amora_us")
     assert seen["auth"] == "Apikey key-123"
