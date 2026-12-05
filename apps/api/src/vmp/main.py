@@ -3,7 +3,17 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from vmp.api import auth, chats, files, notifications, projects
+from vmp.api import (
+    auth,
+    chats,
+    files,
+    formats,
+    notifications,
+    profiles,
+    projects,
+    research,
+    videos,
+)
 from vmp.settings import get_settings
 
 
@@ -28,7 +38,8 @@ def create_app() -> FastAPI:
             "scraper": bool(settings.apify_api_token),
         }
 
-    for module in (auth, projects, files, notifications, chats):
+    routers = (auth, projects, profiles, formats, videos, research, files, notifications, chats)
+    for module in routers:
         app.include_router(module.router)
     return app
 
