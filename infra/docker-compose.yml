@@ -1,0 +1,75 @@
+# Production on one VM. Run from the repository root:
+#   docker compose -f infra/docker-compose.yml --env-file .env up -d --build
+# PostgreSQL is not here: DATABASE_URL in .env points at the existing database.
+name: vmp
+
+x-backend: &backend
+  build:
+    context: ..
+    dockerfile: infra/Dockerfile.api
+  env_file: ../.env
+  environment:
+    ENVIRONMENT: production
+    STORAGE_DIR: /data/storage
+    WORKSPACES_DIR: /data/workspaces
+    PUBLIC_BASE_URL: https://${DOMAIN}
+    WEB_ORIGIN: https://${DOMAIN}
+  volumes:
+    - vmp-data:/data
+  restart: unless-stopped
+
+services:
+  migrate:
+    <<: *backend
+    command: ["uv", "run", "--project", "apps/api", "--no-sync", "--directory", "apps/api", "alembic", "upgrade", "head"]
+    restart: "no"
+
+  api:
+    <<: *backend
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  worker:
+    <<: *backend
+    command: ["uv", "run", "--project", "apps/api", "--no-sync", "python", "-m", "vmp.jobs.worker"]
+    environment:
+      ENVIRONMENT: production
+      STORAGE_DIR: /data/storage
+      WORKSPACES_DIR: /data/workspaces
+      PUBLIC_BASE_URL: https://${DOMAIN}
+      WEB_ORIGIN: https://${DOMAIN}
+      WORKER_CONCURRENCY: "3"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  web:
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile.web
+    environment:
+      API_URL: http://api:8000
+    depends_on:
+      - api
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - web
+    restart: unless-stopped
+
+volumes:
+  vmp-data:
+  caddy-data:
+  caddy-config:

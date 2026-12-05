@@ -3,7 +3,7 @@
 from datetime import timedelta
 from functools import lru_cache
 from pathlib import Path
-from typing import Protocol
+from typing import Any, Protocol
 from urllib.parse import quote
 
 from vmp.security import create_token
@@ -58,12 +58,14 @@ class LocalStorage:
 
 
 class GcsStorage:
-    def __init__(self, bucket_name: str, client=None) -> None:
+    def __init__(self, bucket_name: str, client=None, auth_request=None) -> None:
         if client is None:
             from google.cloud import storage as gcs
 
             client = gcs.Client()
+        self.client = client
         self.bucket = client.bucket(bucket_name)
+        self._auth_request = auth_request
 
     def save(self, key: str, data: bytes, content_type: str) -> None:
         self.bucket.blob(_safe_key(key)).upload_from_string(data, content_type=content_type)
@@ -84,8 +86,29 @@ class GcsStorage:
 
     def url(self, key: str, expires: timedelta = timedelta(hours=12)) -> str:
         return self.bucket.blob(_safe_key(key)).generate_signed_url(
-            version="v4", expiration=expires, method="GET"
+            version="v4", expiration=expires, method="GET", **self._signing()
         )
+
+    def _signing(self) -> dict[str, Any]:
+        """Extra arguments for signing a link.
+
+        A key file signs by itself. The credentials of a VM have no private key, so the link
+        is signed through the service account (which needs the Service Account Token Creator
+        role on itself).
+        """
+        credentials = getattr(self.client, "_credentials", None)
+        if credentials is None or hasattr(credentials, "sign_bytes"):
+            return {}
+        request = self._auth_request
+        if request is None:
+            from google.auth.transport.requests import Request
+
+            request = Request()
+        credentials.refresh(request)
+        return {
+            "service_account_email": credentials.service_account_email,
+            "access_token": credentials.token,
+        }
 
 
 @lru_cache

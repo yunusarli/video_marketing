@@ -1,0 +1,21 @@
+# The dashboard. Build from the repository root: docker build -f infra/Dockerfile.web .
+FROM node:22-bookworm-slim
+ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0 NEXT_TELEMETRY_DISABLED=1
+RUN corepack enable
+WORKDIR /app
+
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY apps/web/package.json apps/web/package.json
+COPY packages/video-templates/package.json packages/video-templates/package.json
+RUN pnpm install --frozen-lockfile --filter @vmp/web...
+
+COPY apps/web apps/web
+# The address of the API inside the compose network. Next reads it when building (the /api
+# forwarding rule) and when running (the chat stream).
+ARG API_URL=http://api:8000
+ENV API_URL=$API_URL
+RUN pnpm --filter @vmp/web build
+
+USER node
+EXPOSE 3000
+CMD ["pnpm", "--filter", "@vmp/web", "start"]

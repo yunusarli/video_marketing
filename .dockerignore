@@ -1,0 +1,13 @@
+.git
+.env
+.env.*
+**/node_modules
+**/.venv
+**/.next
+**/__pycache__
+**/.pytest_cache
+**/.ruff_cache
+storage
+workspaces
+renders
+docs

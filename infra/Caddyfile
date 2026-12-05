@@ -1,0 +1,12 @@
+# HTTPS for the domain, with certificates obtained and renewed automatically.
+{$DOMAIN} {
+	encode zstd gzip {
+		# The chat streams its reply; compressing it would hold the text back.
+		match {
+			not header Content-Type text/event-stream*
+		}
+	}
+	reverse_proxy web:3000 {
+		flush_interval -1
+	}
+}
