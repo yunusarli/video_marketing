@@ -392,3 +392,12 @@ def test_the_dashboard_summarizes_every_profile(client, pid, services, db):
     assert entry["next_slot"] is not None
     assert entry["videos_by_status"] == {"scheduled": 1}
     assert dashboard["approvals_waiting"] == 0
+
+
+def test_saving_post_times_sets_posts_per_day_to_their_number(client, pid, services):
+    profile = make_profile(client, pid, posts_per_day=1)
+    url = f"/api/profiles/{profile['id']}"
+    patched = client.patch(url, json={"post_times": ["09:00", "19:30"]}).json()
+    assert patched["posts_per_day"] == 2
+    both = client.patch(url, json={"post_times": ["08:00"], "posts_per_day": 4}).json()
+    assert both["post_times"] == ["08:00"] and both["posts_per_day"] == 1

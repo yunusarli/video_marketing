@@ -166,6 +166,9 @@ def update_profile(body: ProfilePatch, profile: ProfileDep, db: Db):
             raise HTTPException(422, "posts_per_day must be between 1 and 6")
         if "post_times" not in values and values["posts_per_day"] != profile.posts_per_day:
             values["post_times"] = scheduler.default_post_times(values["posts_per_day"])
+    if values.get("post_times"):
+        # The times are what the schedule follows, so their number is the posts per day.
+        values["posts_per_day"] = len(values["post_times"])
     if "platforms" in values:
         values["platforms"] = [p for p in PLATFORMS if p in values["platforms"]]
         if not values["platforms"]:
