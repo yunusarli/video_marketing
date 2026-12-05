@@ -4,6 +4,7 @@ import base64
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -123,6 +124,17 @@ class ElevenLabsClient:
             starts=[float(x) for x in alignment.get("character_start_times_seconds") or []],
             ends=[float(x) for x in alignment.get("character_end_times_seconds") or []],
         )
+
+    def transcribe(self, audio: Path, model_id: str = "scribe_v1") -> str:
+        """The words spoken in an audio file."""
+        with audio.open("rb") as handle:
+            body = self._request(
+                "POST",
+                "/v1/speech-to-text",
+                data={"model_id": model_id},
+                files={"file": (audio.name, handle, "audio/mpeg")},
+            )
+        return str(body.get("text") or "").strip()
 
     def list_voices(self) -> list[dict[str, Any]]:
         body = self._request("GET", "/v2/voices", params={"page_size": 100})

@@ -12,6 +12,7 @@ from vmp.video import workspace as ws
 
 CTA_STYLES = ("none", "caption", "woven", "end_card")
 NOT_YET_LIVE = ("candidate", "building", "awaiting_approval")
+APPROVABLE = ("building", "awaiting_approval")
 
 
 class FormatError(Exception):
@@ -76,8 +77,14 @@ def has_room(db: Session, profile_id: Any, *, is_test: bool) -> bool:
 def approve(db: Session, fmt: m.Format) -> None:
     """Make the format live. Refused when the profile has no free place for it."""
     settings = get_settings()
-    if fmt.status not in NOT_YET_LIVE:
+    if fmt.status == "candidate":
+        raise FormatError(
+            "This format is only a proposal. Have it built first, then approve its samples."
+        )
+    if fmt.status not in APPROVABLE:
         raise FormatError(f"A format that is {fmt.status} cannot be approved")
+    if build_in_progress(db, fmt):
+        raise FormatError("This format is still being built. Approve it when its samples exist.")
     if not has_room(db, fmt.profile_id, is_test=fmt.is_test):
         if fmt.is_test:
             raise FormatError(
@@ -115,8 +122,23 @@ def start_build(db: Session, fmt: m.Format) -> None:
     if fmt.status not in ("candidate", "building"):
         raise FormatError(f"A format that is {fmt.status} cannot be built")
     fmt.status = "building"
-    queue.enqueue(db, "build_format", {"format_id": str(fmt.id)}, dedupe_key=f"build:{fmt.id}")
+    if not build_in_progress(db, fmt):
+        queue.enqueue(db, "build_format", {"format_id": str(fmt.id)})
     db.flush()
+
+
+def build_in_progress(db: Session, fmt: m.Format) -> bool:
+    """Is a build job for the format waiting or running?"""
+    job = db.scalar(
+        select(m.Job.id)
+        .where(
+            m.Job.kind == "build_format",
+            m.Job.status.in_(("queued", "running")),
+            m.Job.payload["format_id"].astext == str(fmt.id),
+        )
+        .limit(1)
+    )
+    return job is not None
 
 
 def graduate(db: Session, fmt: m.Format) -> bool:
@@ -136,12 +158,9 @@ def formats_of_other_profiles(db: Session, profile: m.Profile) -> list[dict[str,
     This is all a profile may know about its siblings (ADR-0006).
     """
     rows = db.execute(
-        select(m.Profile.name, m.Profile.upload_post_username, m.Format.name, m.Format.status)
-        .join(m.Format, m.Format.profile_id == m.Profile.id)
+        select(m.Format.name, m.Format.status)
+        .join(m.Profile, m.Format.profile_id == m.Profile.id)
         .where(m.Profile.project_id == profile.project_id, m.Profile.id != profile.id)
         .order_by(m.Format.name)
     ).all()
-    return [
-        {"profile": name or username, "name": format_name, "status": status}
-        for name, username, format_name, status in rows
-    ]
+    return [{"name": format_name, "status": status} for format_name, status in rows]

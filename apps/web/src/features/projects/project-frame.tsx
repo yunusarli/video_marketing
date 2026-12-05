@@ -2,6 +2,7 @@
 
 import { ExternalLink } from "lucide-react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 
 import { buttonClass } from "@/components/ui/button";
@@ -22,6 +23,7 @@ function storeLinks(project: Project) {
 
 /** Header and section tabs shared by every page of one project. */
 export function ProjectFrame({ projectId, children }: { projectId: string; children: ReactNode }) {
+  const pathname = usePathname();
   const { data: project, error, isLoading } = useProject(projectId);
 
   if (error instanceof ApiError && error.status === 404) {
@@ -38,6 +40,9 @@ export function ProjectFrame({ projectId, children }: { projectId: string; child
       </EmptyState>
     );
   }
+
+  // On a profile's or a format's pages their own frame takes over; the breadcrumb leads back.
+  if (pathname.startsWith(`${projectPath(projectId)}/profiles/`)) return <>{children}</>;
 
   return (
     <div className="flex flex-col gap-5">

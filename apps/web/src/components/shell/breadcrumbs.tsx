@@ -5,22 +5,30 @@ import Link from "next/link";
 import { useParams, usePathname } from "next/navigation";
 import useSWR from "swr";
 
-import { keys, projectsApi } from "@/lib/api";
+import { formatsApi, keys, profilesApi, projectsApi } from "@/lib/api";
 import { buildBreadcrumbs, type CrumbNames } from "@/lib/navigation";
 
 /**
  * Names for the ids in the URL. The project's name comes from the list the sidebar already
- * loaded.
- *
- * Second pass: look up the profile's and the format's name here (for example with
- * `useSWR(profileId ? keys.profile(profileId) : null, ...)`) and return them as `profile` and
- * `format`. Until then those crumbs read "Profile" and "Format".
+ * loaded; the profile's and the format's come from the same cache entries their pages use.
  */
 function useCrumbNames(): CrumbNames {
-  const params = useParams<{ projectId?: string; profileId?: string; formatId?: string }>();
-  const { data: projects } = useSWR(params.projectId ? keys.projects : null, projectsApi.list);
+  const { projectId, profileId, formatId } = useParams<{
+    projectId?: string;
+    profileId?: string;
+    formatId?: string;
+  }>();
+  const { data: projects } = useSWR(projectId ? keys.projects : null, projectsApi.list);
+  const { data: profile } = useSWR(profileId ? keys.profile(profileId) : null, () =>
+    profilesApi.read(profileId!),
+  );
+  const { data: format } = useSWR(formatId ? keys.format(formatId) : null, () =>
+    formatsApi.read(formatId!),
+  );
   return {
-    project: projects?.find((project) => project.id === params.projectId)?.name,
+    project: projects?.find((project) => project.id === projectId)?.name,
+    profile: profile ? profile.name || profile.upload_post_username : undefined,
+    format: format?.name,
   };
 }
 

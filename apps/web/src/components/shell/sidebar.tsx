@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import useSWR from "swr";
 
+import { useDashboard } from "@/features/dashboard/dashboard-summary";
 import { UnreadBadge, useUnreadCount } from "@/features/notifications/notification-bell";
 import { authApi, hardNavigate, keys, projectsApi } from "@/lib/api";
 import {
@@ -37,6 +38,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const { data: projects, error } = useSWR(keys.projects, projectsApi.list);
   const { data: user } = useSWR(keys.me, authApi.me);
   const unread = useUnreadCount();
+  const waiting = useDashboard().data?.approvals_waiting ?? 0;
 
   async function logout() {
     try {
@@ -87,6 +89,11 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
                   href={item.href}
                   onClick={onNavigate}
                   aria-current={active ? "page" : undefined}
+                  aria-label={
+                    item.icon === "approvals" && waiting > 0
+                      ? `${item.label}, ${waiting} waiting`
+                      : undefined
+                  }
                   className={cn(rowClass, active && activeClass)}
                 >
                   <Icon aria-hidden className="size-4 shrink-0" />
@@ -94,6 +101,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
                   {item.icon === "notifications" && (
                     <UnreadBadge count={unread} className="ml-auto" />
                   )}
+                  {item.icon === "approvals" && <UnreadBadge count={waiting} className="ml-auto" />}
                 </Link>
               </li>
             );

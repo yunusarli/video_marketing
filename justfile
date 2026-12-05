@@ -29,6 +29,14 @@ worker:
 web:
     pnpm --filter @vmp/web dev
 
+# Run the API, a worker and the web app together
+dev:
+    pnpm exec concurrently --names api,worker,web --kill-others-on-fail "just api" "just worker" "just web"
+
+# Run the slow tests: real Remotion renders
+test-slow:
+    uv run --project {{api}} --directory {{api}} pytest -m slow
+
 # Apply database migrations
 migrate:
     uv run --project {{api}} --directory {{api}} alembic upgrade head

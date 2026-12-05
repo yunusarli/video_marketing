@@ -97,6 +97,16 @@ def check_tool_path(
     """Return why a file tool call must be denied, or None when it stays inside `roots`."""
     if tool not in PATH_TOOLS:
         return None
+    # A file pattern must not climb out of, or start outside, the folder it is applied to.
+    patterns = [tool_input.get("glob")] if tool == "Grep" else []
+    if tool == "Glob":
+        patterns.append(tool_input.get("pattern"))
+    for pattern in patterns:
+        if not isinstance(pattern, str) or not pattern:
+            continue
+        normal = pattern.replace("\\", "/")
+        if ".." in normal.split("/") or normal.startswith(("/", "~")) or ":" in normal[:3]:
+            return f"{tool} patterns must stay inside this agent's workspace folder"
     raw = tool_input.get("file_path") or tool_input.get("notebook_path") or tool_input.get("path")
     if not raw:
         if tool in {"Glob", "Grep"} and cwd is not None:

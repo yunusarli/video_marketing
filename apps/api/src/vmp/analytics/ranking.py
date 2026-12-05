@@ -78,6 +78,10 @@ def video_stats(
 ) -> list[VideoStats]:
     """Published videos with their latest numbers, summed over platforms."""
     query = select(m.Post).where(m.Post.status == "published")
+    if format_id is not None:
+        query = query.join(m.Video, m.Video.id == m.Post.video_id).where(
+            m.Video.format_id == format_id
+        )
     if profile_id is not None:
         query = query.where(m.Post.profile_id == profile_id)
     if start is not None:

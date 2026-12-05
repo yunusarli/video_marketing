@@ -2,6 +2,7 @@
 
 import json
 import subprocess
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -131,14 +132,31 @@ def extract_frames(path: Path, out_dir: Path, count: int = 6, width: int = 540) 
     return frames
 
 
-def download(url: str, target: Path, max_bytes: int = 200 * 1024 * 1024) -> Path:
-    """Download a file by streaming it, refusing anything larger than `max_bytes`."""
+def download(
+    url: str,
+    target: Path,
+    max_bytes: int = 200 * 1024 * 1024,
+    check: Callable[[str], None] | None = None,
+) -> Path:
+    """Download a file by streaming it, refusing anything larger than `max_bytes`.
+
+    `check` is called with the address of every request, redirects included, and may raise.
+    """
     import httpx
+
+    def on_request(request: httpx.Request) -> None:
+        if check is not None:
+            check(str(request.url))
 
     target.parent.mkdir(parents=True, exist_ok=True)
     size = 0
     try:
-        with httpx.stream("GET", url, follow_redirects=True, timeout=120) as response:
+        with (
+            httpx.Client(
+                follow_redirects=True, timeout=120, event_hooks={"request": [on_request]}
+            ) as client,
+            client.stream("GET", url) as response,
+        ):
             response.raise_for_status()
             with target.open("wb") as handle:
                 for chunk in response.iter_bytes():
@@ -158,13 +176,40 @@ def download(url: str, target: Path, max_bytes: int = 200 * 1024 * 1024) -> Path
 PAGE_HOSTS = ("tiktok.com", "instagram.com", "youtube.com", "youtu.be")
 
 
+def check_public_url(url: str) -> None:
+    """Refuse links that are not plain web addresses of public hosts.
+
+    Agents pass links found on the web; none of them may make this server call itself, its
+    private network or the cloud's metadata service.
+    """
+    import ipaddress
+    import socket
+    from urllib.parse import urlparse
+
+    parsed = urlparse(url)
+    host = (parsed.hostname or "").lower()
+    if parsed.scheme not in ("http", "https") or not host:
+        raise MediaError("this link is not allowed: only http and https links to public sites")
+    if host == "localhost" or host.endswith((".internal", ".local", ".localhost")):
+        raise MediaError("this link is not allowed: it points at an internal address")
+    try:
+        addresses = {info[4][0] for info in socket.getaddrinfo(host, None)}
+    except OSError as exc:
+        raise MediaError(f"download failed: the host {host} was not found") from exc
+    for address in addresses:
+        ip = ipaddress.ip_address(str(address).split("%")[0])
+        if not ip.is_global:
+            raise MediaError("this link is not allowed: it points at an internal address")
+
+
 def fetch_video(url: str, target: Path) -> Path:
     """Save the video behind a link: a direct file, or a TikTok, Instagram or YouTube page."""
     from urllib.parse import urlparse
 
+    check_public_url(url)
     host = (urlparse(url).hostname or "").lower()
     if not any(host == h or host.endswith("." + h) for h in PAGE_HOSTS):
-        return download(url, target)
+        return download(url, target, check=check_public_url)
     import yt_dlp
 
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -184,4 +229,20 @@ def fetch_video(url: str, target: Path) -> Path:
         raise MediaError(f"download failed: {exc}") from exc
     if not target.is_file():
         raise MediaError("download failed: the page gave no video file")
+    return target
+
+
+def extract_audio(path: Path, target: Path, max_seconds: int = 180) -> Path:
+    """Save the start of the video's sound as a small mp3, for transcription."""
+    if not probe(path).has_audio:
+        raise MediaError("the video has no sound")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    _run(
+        [
+            "ffmpeg", "-v", "error", "-y", "-i", str(path), "-t", str(max_seconds),
+            "-vn", "-ac", "1", "-ar", "16000", "-b:a", "48k", str(target),
+        ]
+    )  # fmt: skip
+    if not target.is_file():
+        raise MediaError("the sound could not be extracted")
     return target

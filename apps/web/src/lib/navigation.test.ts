@@ -1,4 +1,12 @@
-import { buildBreadcrumbs, isSectionActive, projectSections, sectionHref } from "./navigation";
+import {
+  buildBreadcrumbs,
+  formatSections,
+  isSectionActive,
+  primaryNav,
+  profileSections,
+  projectSections,
+  sectionHref,
+} from "./navigation";
 
 describe("buildBreadcrumbs", () => {
   it("shows a top-level page as a single crumb without a link", () => {
@@ -61,5 +69,12 @@ describe("sections", () => {
     expect(isSectionActive("/projects/p1/assets", "/projects/p1", overview)).toBe(false);
     expect(isSectionActive("/projects/p1/assets", "/projects/p1", assets)).toBe(true);
     expect(isSectionActive("/projects/p1/assets/a1", "/projects/p1", assets)).toBe(true);
+  });
+});
+
+describe("second pass", () => {
+  it("leaves no section or sidebar entry marked as planned", () => {
+    const all = [...projectSections, ...profileSections, ...formatSections, ...primaryNav];
+    expect(all.filter((entry) => entry.status !== "ready")).toEqual([]);
   });
 });

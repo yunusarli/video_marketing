@@ -46,9 +46,15 @@ describe("ProjectFrame", () => {
       "href",
       `/projects/${project.id}/intake`,
     );
-    // Sections for the second pass are visible but are not links yet.
-    expect(tabs.getByText("Competitors")).toBeInTheDocument();
-    expect(tabs.queryByRole("link", { name: /Competitors/ })).not.toBeInTheDocument();
+    // The second-pass sections are built: they are links now (they were disabled markers).
+    expect(tabs.getByRole("link", { name: "Competitors" })).toHaveAttribute(
+      "href",
+      `/projects/${project.id}/competitors`,
+    );
+    expect(tabs.getByRole("link", { name: "Profiles" })).toHaveAttribute(
+      "href",
+      `/projects/${project.id}/profiles`,
+    );
   });
 
   it("says so when the project does not exist", async () => {

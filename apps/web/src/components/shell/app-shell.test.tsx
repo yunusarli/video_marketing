@@ -32,8 +32,8 @@ describe("AppShell", () => {
     // The open project lists its sections; the current one is marked.
     expect(nav.getByRole("link", { name: "Assets" })).toHaveAttribute("aria-current", "page");
     expect(nav.getByRole("link", { name: "Intake chat" })).toBeInTheDocument();
-    expect(nav.getByText("Approvals")).toBeInTheDocument(); // planned, not a link
-    expect(nav.queryByRole("link", { name: /Approvals/ })).not.toBeInTheDocument();
+    // Approvals is built: it is a link now (it was a disabled marker).
+    expect(nav.getByRole("link", { name: /Approvals/ })).toHaveAttribute("href", "/approvals");
 
     const crumbs = within(screen.getByRole("navigation", { name: "Breadcrumb" }));
     expect(crumbs.getByRole("link", { name: "Projects" })).toHaveAttribute("href", "/projects");

@@ -13,6 +13,8 @@ from vmp.settings import get_settings
 TICK_MINUTES = 5
 WEEKLY_LOOP_HOUR = 6  # local time on Sunday
 METRICS_EVERY_HOURS = 6
+# A job still marked running after this long lost its worker. Longer than any real job.
+STALE_AFTER = timedelta(hours=4)
 
 COUNTRY_TIMEZONES = {
     "US": "America/New_York",
@@ -168,7 +170,7 @@ def tick(db: Session, now: datetime | None = None) -> None:
     """Enqueue everything that is due. Every job has a dedupe key, so running twice is safe."""
     now = now or m.now()
     settings = get_settings()
-    queue.requeue_stale(db)
+    queue.requeue_stale(db, STALE_AFTER)
 
     profiles = list(db.scalars(select(m.Profile).where(m.Profile.paused.is_(False))))
     lead = timedelta(hours=settings.produce_lead_hours)

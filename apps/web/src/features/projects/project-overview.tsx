@@ -58,12 +58,6 @@ export function ProjectOverview({ projectId }: { projectId: string }) {
             <ProfileView profile={project.profile} />
           )}
         </Section>
-
-        {/*
-          ---- Second pass: further overview sections go here, one <Section> each. ----
-          Planned: competitor findings by category, and the list of profiles.
-          Their full pages are declared in `projectSections` (src/lib/navigation.ts).
-        */}
       </div>
 
       <Section title="App info" description={`Last updated ${formatDateTime(project.updated_at)}`}>

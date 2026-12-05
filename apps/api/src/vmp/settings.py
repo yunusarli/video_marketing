@@ -52,6 +52,9 @@ class Settings(BaseSettings):
     max_review_attempts: int = 2
     job_max_attempts: int = 3
     max_parallel_renders: int = 2
+    worker_concurrency: int = 3
+    # A slot whose video is not ready this long after its time is dropped, not posted late.
+    slot_late_minutes: int = 120
     sample_videos_per_format: int = 2
     # Every Nth video of a format gets a small code variation. 0 turns variations off.
     variation_every: int = 3
@@ -61,6 +64,10 @@ class Settings(BaseSettings):
     ranking_weeks_behind: int = 2
     ranking_behind_ratio: float = 0.7
     test_format_every_days: int = 14
+    # A test format becomes a normal one only with this many posts, and is ended after this
+    # many days if it never won.
+    test_min_posts: int = 3
+    test_format_max_days: int = 28
     max_live_formats: int = 2
     max_test_formats: int = 1
     default_test_slot_share: int = 4

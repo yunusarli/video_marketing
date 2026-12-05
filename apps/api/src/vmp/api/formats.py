@@ -10,6 +10,8 @@ from vmp import formats
 from vmp import models as m
 from vmp.analytics import ranking
 from vmp.api.deps import CurrentUser, Db, FormatDep, ProfileDep, get_project, not_found
+from vmp.services import get_services
+from vmp.video import publish
 from vmp.video import workspace as ws
 
 router = APIRouter(prefix="/api", tags=["formats"])
@@ -172,7 +174,9 @@ def reject_format(fmt: FormatDep, db: Db):
 
 @router.post("/formats/{format_id}/retire", response_model=FormatOut)
 def retire_format(fmt: FormatDep, db: Db):
+    """Retire the format. Posts of it that are scheduled but not out yet are cancelled."""
     formats.retire(db, fmt)
+    publish.cancel_scheduled(db, get_services(), format_id=fmt.id)
     db.commit()
     return fmt
 

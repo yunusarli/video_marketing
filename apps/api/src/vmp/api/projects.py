@@ -115,6 +115,11 @@ def update_project(body: ProjectPatch, project: ProjectDep, db: Db):
 
 @router.delete("/{project_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_project(project: ProjectDep, db: Db):
+    """Delete the project. Its posts that are scheduled but not out yet are cancelled."""
+    from vmp.services import get_services
+    from vmp.video import publish
+
+    publish.cancel_scheduled(db, get_services(), project_id=project.id)
     db.delete(project)
     db.commit()
 

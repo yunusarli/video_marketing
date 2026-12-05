@@ -1,6 +1,7 @@
 """Hands a reviewed video to upload-post and follows it until it is published (ADR-0008)."""
 
 from datetime import datetime, timedelta
+from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -34,6 +35,9 @@ def publish(
 
     Idempotent: a video that already has posts is not sent again.
     """
+    # Lock the video, so two runs (a double click, a job racing the button) cannot both send.
+    db.flush()
+    db.execute(select(m.Video.id).where(m.Video.id == video.id).with_for_update())
     existing = posts_of(db, video)
     if existing:
         return existing
@@ -120,3 +124,46 @@ def refresh_status(db: Session, video: m.Video, services: Services) -> bool:
         video.error = "; ".join(f"{p.platform}: {p.error}" for p in posts)
     db.flush()
     return True
+
+
+def cancel_scheduled(
+    db: Session,
+    services: Services,
+    *,
+    format_id: Any = None,
+    profile_id: Any = None,
+    project_id: Any = None,
+) -> int:
+    """Cancel posts that upload-post holds for a later time. Returns how many videos.
+
+    Used when a format is retired or a profile or project is deleted, so nothing of theirs
+    goes out afterwards. A post that upload-post refuses to cancel is left as it is.
+    """
+    query = select(m.Video).where(m.Video.status == "scheduled")
+    if format_id is not None:
+        query = query.where(m.Video.format_id == format_id)
+    if profile_id is not None:
+        query = query.where(m.Video.profile_id == profile_id)
+    if project_id is not None:
+        query = query.where(m.Video.project_id == project_id)
+    cancelled = 0
+    for video in db.scalars(query):
+        posts = [p for p in posts_of(db, video) if p.status == "scheduled" and p.upload_job_id]
+        done: set[str] = set()
+        failed: set[str] = set()
+        for post in posts:
+            job_id = post.upload_job_id
+            if job_id not in done and job_id not in failed:
+                try:
+                    services.uploadpost.cancel_scheduled(job_id)
+                    done.add(job_id)
+                except UploadPostError:
+                    failed.add(job_id)
+            if job_id in done:
+                post.status = "cancelled"
+        if posts and all(p.status == "cancelled" for p in posts):
+            video.status = "skipped"
+            video.error = "Cancelled before posting."
+            cancelled += 1
+    db.flush()
+    return cancelled

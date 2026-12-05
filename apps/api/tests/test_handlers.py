@@ -110,7 +110,9 @@ def test_a_failing_slot_is_retried_then_skipped_and_the_next_slot_still_runs(
     _, payload = slot_payload(profile)
     job = enqueue(db, "produce_slot", payload, max_attempts=2)
 
-    assert run_jobs() == 2
+    # Two reviews failed inside the pipeline: that is the retry. The job does not start over.
+    assert run_jobs() == 1
+    assert len(services.runner.requests_for("reviewer")) == 2
 
     db.expire_all()
     video = db.query(m.Video).one()

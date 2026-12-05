@@ -95,4 +95,6 @@ if __name__ == "__main__":
     with get_sessionmaker()() as session:
         ensure_tick(session)
         session.commit()
-    run_forever(concurrency=int(os.environ.get("WORKER_CONCURRENCY", "3")))
+    from vmp.settings import get_settings
+
+    run_forever(concurrency=get_settings().worker_concurrency)

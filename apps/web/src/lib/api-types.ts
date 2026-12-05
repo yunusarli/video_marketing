@@ -101,7 +101,10 @@ export interface paths {
     get: operations["read_project_api_projects__project_id__get"];
     put?: never;
     post?: never;
-    /** Delete Project */
+    /**
+     * Delete Project
+     * @description Delete the project. Its posts that are scheduled but not out yet are cancelled.
+     */
     delete: operations["delete_project_api_projects__project_id__delete"];
     options?: never;
     head?: never;
@@ -176,7 +179,10 @@ export interface paths {
     get: operations["read_profile_api_profiles__profile_id__get"];
     put?: never;
     post?: never;
-    /** Delete Profile */
+    /**
+     * Delete Profile
+     * @description Delete the profile. Its posts that are scheduled but not out yet are cancelled.
+     */
     delete: operations["delete_profile_api_profiles__profile_id__delete"];
     options?: never;
     head?: never;
@@ -383,7 +389,10 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Retire Format */
+    /**
+     * Retire Format
+     * @description Retire the format. Posts of it that are scheduled but not out yet are cancelled.
+     */
     post: operations["retire_format_api_formats__format_id__retire_post"];
     delete?: never;
     options?: never;

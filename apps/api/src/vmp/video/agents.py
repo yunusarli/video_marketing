@@ -189,6 +189,7 @@ Limits of a variation:
 - Change only files in this folder. They are a copy; the format's own template is untouched.
 - If nothing sensible comes to mind, change nothing. That is a fine outcome.
 - Make sure the code still compiles: every import must exist in `@vmp/video-kit` or `remotion`.
+  The kit's source is in `../KIT.md`, for reference.
 
 {format_brief(fmt)}
 
@@ -314,7 +315,8 @@ Set `recurring` to true when a code problem would show up in every future video 
 format. Your fix then becomes the format's template for all later videos.
 
 {TEMPLATE_RULES}
-You can look at the rendered frames in `frames/` and the props in `out.props.json`.
+You can look at the rendered frames in `frames/`, the props in `out.props.json`, and the
+source of the kit in `KIT.md` (a reference copy).
 
 {format_brief(fmt)}
 

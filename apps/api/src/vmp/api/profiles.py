@@ -13,6 +13,7 @@ from vmp.clients.elevenlabs import ElevenLabsError
 from vmp.clients.uploadpost import ProfileInfo, ProfileNotFound, UploadPostError
 from vmp.jobs import scheduler
 from vmp.services import get_services
+from vmp.video import publish
 
 router = APIRouter(prefix="/api", tags=["profiles"])
 
@@ -195,6 +196,8 @@ def resume_profile(profile: ProfileDep, db: Db):
 
 @router.delete("/profiles/{profile_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_profile(profile: ProfileDep, db: Db):
+    """Delete the profile. Its posts that are scheduled but not out yet are cancelled."""
+    publish.cancel_scheduled(db, get_services(), profile_id=profile.id)
     db.delete(profile)
     db.commit()
 

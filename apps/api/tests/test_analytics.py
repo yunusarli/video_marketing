@@ -332,6 +332,16 @@ async def test_running_the_sunday_job_twice_changes_nothing(db, profile, service
 
 async def test_a_marked_format_is_retired_and_a_replacement_build_starts(db, profile, services):
     winner, loser = two_formats(db, profile)
+    db.add(
+        m.WeeklyReport(
+            project_id=profile.project_id,
+            profile_id=profile.id,
+            week_start=WEEK - timedelta(days=7),
+            rankings={"formats": [{"name": "earlier"}]},
+            decisions=[{"type": "watch", "format_id": str(loser.id), "name": "Loser"}],
+            summary="Earlier.",
+        )
+    )
     loser.weeks_behind = 1
     db.commit()
     services.runner.on("format_research", PROPOSE).on("analytics", report_script())
@@ -345,7 +355,7 @@ async def test_a_marked_format_is_retired_and_a_replacement_build_starts(db, pro
     assert fresh.status == "building" and fresh.is_test is False
     job = db.query(m.Job).filter_by(kind="build_format").one()
     assert job.payload == {"format_id": str(fresh.id)}
-    report = db.query(m.WeeklyReport).one()
+    report = db.query(m.WeeklyReport).filter_by(week_start=WEEK).one()
     assert [d["type"] for d in report.decisions] == ["replace", "propose"]
     assert report.decisions[1]["status"] == "done"
     assert "Loser" in services.runner.requests_for("format_research")[0].prompt

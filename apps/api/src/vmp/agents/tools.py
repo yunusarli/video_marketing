@@ -103,6 +103,10 @@ def _texts(values: Any) -> list[str]:
 # --- findings -------------------------------------------------------------------------
 
 
+# Agents that research the outside world must say where a finding comes from.
+SOURCED_ROLES = ("competitor", "format_research", "hook_research")
+
+
 def finding_tools(scope: Scope, role: str) -> list[ToolSpec]:
     """Save and read findings. A profile's agents see the project's findings and their own
     profile's, never another profile's."""
@@ -113,6 +117,9 @@ def finding_tools(scope: Scope, role: str) -> list[ToolSpec]:
         title = str(args.get("title", "")).strip()
         if not category or not title:
             raise ToolError("A finding needs a category and a title")
+        sources = _texts(args.get("sources"))
+        if role in SOURCED_ROLES and not sources:
+            raise ToolError("A research finding needs at least one source: the link it rests on.")
         with session_scope() as db:
             finding = m.Finding(
                 project_id=scope.project_id,
@@ -122,7 +129,7 @@ def finding_tools(scope: Scope, role: str) -> list[ToolSpec]:
                 category=category[:80],
                 title=title[:400],
                 body=str(args.get("body", "")),
-                sources=_texts(args.get("sources")),
+                sources=sources,
                 data=args.get("data") if isinstance(args.get("data"), dict) else {},
             )
             db.add(finding)
@@ -212,6 +219,15 @@ def research_tools(scope: Scope, folder: Any) -> list[ToolSpec]:
             "hashtag", str(args["platform"]), str(args["hashtag"]), int(args.get("limit") or 20)
         )
 
+    def _transcript(video: Any, audio: Any) -> str:
+        """What is said in the video, or an empty string when it cannot be transcribed."""
+        from vmp.clients.elevenlabs import ElevenLabsError
+
+        try:
+            return get_services().tts.transcribe(media.extract_audio(video, audio))
+        except (media.MediaError, ElevenLabsError):
+            return ""
+
     async def analyze_video(args: dict[str, Any]) -> str:
         url = str(args.get("url", "")).strip()
         if not url.startswith(("http://", "https://")):
@@ -222,14 +238,17 @@ def research_tools(scope: Scope, folder: Any) -> list[ToolSpec]:
             path = await asyncio.to_thread(media.fetch_video, url, target / "video.mp4")
             info = await asyncio.to_thread(media.probe, path)
             frames = await asyncio.to_thread(media.extract_frames, path, target, 6)
+            transcript = await asyncio.to_thread(_transcript, path, target / "audio.mp3")
         except media.MediaError as exc:
             raise ToolError(f"The video could not be analyzed: {exc}") from exc
         finally:
             (target / "video.mp4").unlink(missing_ok=True)
+            (target / "audio.mp3").unlink(missing_ok=True)
         return _json(
             {
                 "caption": str(args.get("caption", "")),
                 "duration_seconds": round(info.duration, 1),
+                "transcript": transcript,
                 "frames": [f.relative_to(folder).as_posix() for f in frames],
                 "note": "Look at each frame with the Read tool. The file name gives its time.",
             }
@@ -252,8 +271,9 @@ def research_tools(scope: Scope, folder: Any) -> list[ToolSpec]:
         ),
         ToolSpec(
             "analyze_video",
-            "Download one video and save six frames spread over it, so you can look at its "
-            "pacing, on-screen text and structure. Pass the caption if you know it.",
+            "Download one video, save six frames spread over it and transcribe what is said, "
+            "so you can study its pacing, on-screen text and structure. Pass the caption if "
+            "you know it.",
             obj({"url": STR, "caption": STR}, ["url"]),
             analyze_video,
         ),
@@ -526,7 +546,7 @@ def video_tools(scope: Scope) -> list[ToolSpec]:
             queue.enqueue(db, "produce_video", {"video_id": str(video.id)})
             return (
                 "A sample video is being produced with the saved template. It appears on the "
-                "format's page in a few minutes; it is not posted."
+                "format's page in a few minutes. It is not posted on its own."
             )
 
     return [
@@ -546,7 +566,7 @@ def video_tools(scope: Scope) -> list[ToolSpec]:
         ToolSpec(
             "produce_sample",
             "Produce one full sample video (script, voiceover, render, review) with the "
-            "current template. It is never posted.",
+            "current template. It is not posted; only the owner can post it.",
             obj({}),
             produce_sample,
         ),
@@ -568,9 +588,12 @@ def analytics_tools(scope: Scope) -> list[ToolSpec]:
         if not value:
             return weekly.last_week_start()
         try:
-            return date.fromisoformat(value)
+            day = date.fromisoformat(value)
         except ValueError as exc:
             raise ToolError("week_start must be a date like 2026-11-30 (a Monday)") from exc
+        if day.weekday() != 0:
+            raise ToolError("week_start must be a Monday")
+        return day
 
     async def get_metrics(args: dict[str, Any]) -> str:
         week_start = _week(args)

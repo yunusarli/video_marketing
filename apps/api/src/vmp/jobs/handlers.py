@@ -34,20 +34,24 @@ def handler(kind: str):
     return register
 
 
-class SlotFailed(Exception):
-    pass
-
-
 @handler("schedule_tick")
 def schedule_tick(payload: dict[str, Any]) -> None:
+    """Enqueue what is due. The next tick is queued even when this one fails, so one bad
+    tick never stops the schedule."""
     from vmp.db import get_sessionmaker
     from vmp.jobs import scheduler
 
-    with get_sessionmaker()() as db:
-        scheduler.tick(db)
+    now = m.now()
+    try:
+        with get_sessionmaker()() as db:
+            scheduler.tick(db, now)
+    finally:
+        with get_sessionmaker()() as db:
+            scheduler.ensure_tick(db, after=now)
+            db.commit()
 
 
-def _skip_slot(video_id: UUID, reason: str) -> None:
+def _skip_slot(video_id: UUID, reason: str, *, notice: bool = True) -> None:
     from vmp.notifications import notify_project
 
     with session_scope() as db:
@@ -56,6 +60,8 @@ def _skip_slot(video_id: UUID, reason: str) -> None:
             return
         video.status = "skipped"
         video.error = reason[:4000]
+        if not notice:
+            return
         when = video.slot_at.isoformat(timespec="minutes") if video.slot_at else "a slot"
         notify_project(
             db,
@@ -73,16 +79,20 @@ def _skip_slot(video_id: UUID, reason: str) -> None:
 async def produce_slot(payload: dict[str, Any]) -> None:
     """Produce the video of one posting slot and hand it to upload-post.
 
-    Retry then skip: a failure raises until the last attempt, which marks the slot skipped.
+    Retry then skip. A video that fails its reviews is skipped at once: the pipeline has
+    already tried twice. A service that is down, or any other error, is retried until the
+    last attempt, which marks the slot skipped. A slot is never posted long after its time.
     """
     from vmp.jobs import queue, scheduler
     from vmp.services import get_services
+    from vmp.settings import get_settings
     from vmp.video import pipeline, publish
 
     services = get_services()
     profile_id = UUID(payload["profile_id"])
     slot = datetime.fromisoformat(payload["slot_at"])
     last_attempt = int(payload.get("_attempt", 1)) >= int(payload.get("_max_attempts", 1))
+    too_late = slot + timedelta(minutes=get_settings().slot_late_minutes)
 
     with session_scope() as db:
         profile = db.get(m.Profile, profile_id)
@@ -107,7 +117,17 @@ async def produce_slot(payload: dict[str, Any]) -> None:
             db.flush()
         elif video.status in ("scheduled", "published", "skipped"):
             return
+        else:
+            fmt = db.get(m.Format, video.format_id)
         video_id, status = video.id, video.status
+        stopped = fmt is None or fmt.status != "live" or fmt.paused
+
+    if stopped:
+        _skip_slot(video_id, "The format was paused or retired before this slot.", notice=False)
+        return
+    if m.now() > too_late:
+        _skip_slot(video_id, "The video was not ready in time, so the slot was dropped.")
+        return
 
     try:
         if status != "reviewed":
@@ -115,7 +135,12 @@ async def produce_slot(payload: dict[str, Any]) -> None:
         if status != "reviewed":
             with session_scope() as db:
                 failed = db.get(m.Video, video_id)
-                raise SlotFailed(failed.error if failed else "The video could not be produced.")
+                reason = failed.error if failed else "The video could not be produced."
+            _skip_slot(video_id, reason)
+            return
+        if m.now() > too_late:
+            _skip_slot(video_id, "The video was not ready in time, so the slot was dropped.")
+            return
         with session_scope() as db:
             video = db.get(m.Video, video_id)
             assert video is not None
@@ -129,10 +154,10 @@ async def produce_slot(payload: dict[str, Any]) -> None:
                 run_at=max(slot, now) + timedelta(minutes=5),
                 dedupe_key=f"status:{video_id}:0",
             )
-    except (pipeline.ProductionUnavailable, publish.PublishError, SlotFailed) as exc:
+    except Exception as exc:
         if not last_attempt:
-            raise RuntimeError(str(exc)) from exc
-        _skip_slot(video_id, str(exc))
+            raise
+        _skip_slot(video_id, f"{type(exc).__name__}: {exc}")
 
 
 @handler("produce_video")

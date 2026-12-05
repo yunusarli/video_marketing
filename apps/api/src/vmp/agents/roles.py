@@ -252,6 +252,8 @@ def _video(db: Session, scope: Scope) -> RoleSetup:
     if fmt is None:
         return RoleSetup("The format no longer exists. Tell the owner.", [], [])
     ws.ensure_template(fmt)
+    preview = ws.format_dir(fmt) / "preview"
+    ws.write_kit_reference(preview)
     prompt = f"""You are the video agent for one video format. You own its rendering template:
 the React (Remotion) code that turns a script and a voiceover into the finished video. The
 owner talks to you to shape how this format's videos look.
@@ -260,8 +262,8 @@ owner talks to you to shape how this format's videos look.
 {video_agents.TEMPLATE_RULES}
 How to work:
 - Your working folder is the format's template. Read `index.tsx` before changing anything.
-  The kit's source is not in your folder; its building blocks are listed in `KIT.md` there if
-  present, and the starter template shows how they are used.
+  The kit's source is in `../preview/KIT.md` (a reference copy, outside your template): read it
+  to see every building block and the exact shape of the props.
 - After a change, call `render_preview` and look at the frames (`../preview/...`) with Read.
   Check that nothing is cut off, overlapping or outside the safe area. Fix what you see before
   telling the owner it is done.
@@ -280,7 +282,8 @@ How to work:
         [*video_agents.FILE_TOOLS],
         tools.video_tools(scope),
         cwd=ws.template_dir(fmt),
-        allowed_roots=[ws.format_dir(fmt)],
+        # Not the whole format folder: saved versions and finished videos stay untouched.
+        allowed_roots=[ws.template_dir(fmt), preview],
     )
 
 

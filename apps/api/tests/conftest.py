@@ -25,8 +25,12 @@ for key in (
     "APIFY_API_TOKEN",
     "ANTHROPIC_API_KEY",
     "CLAUDE_CODE_OAUTH_TOKEN",
+    "CLAUDE_MODEL",
+    "GCS_BUCKET",
 ):
     os.environ[key] = ""
+# Whatever the owner's .env says, tests never use the machine's own Claude login.
+os.environ["CLAUDE_USE_LOCAL_LOGIN"] = "false"
 
 
 def _ensure_database() -> None:

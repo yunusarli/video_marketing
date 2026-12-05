@@ -84,6 +84,33 @@ def content_hash(folder: Path) -> str:
     return digest.hexdigest()
 
 
+KIT_FILES = ("timing.ts", "components.tsx", "register.tsx")
+
+
+def write_kit_reference(folder: Path) -> Path:
+    """Write `KIT.md`: the source of `@vmp/video-kit`, for an agent that edits a template.
+
+    Agents cannot open the kit itself, which lives outside their folder. The file is placed
+    next to a template, never inside it, so it is not part of the template's versions.
+    """
+    kit = get_settings().video_templates_dir / "src" / "kit"
+    parts = [
+        "# The video kit (`@vmp/video-kit`)",
+        "This is the source of the kit your template imports from, for reference. It is a "
+        "copy: changing this file changes nothing. Import with "
+        '`import { ... } from "@vmp/video-kit"`.',
+    ]
+    for name in KIT_FILES:
+        source = kit / name
+        if source.is_file():
+            code = source.read_text(encoding="utf-8").rstrip()
+            parts.append(f"## {name}\n\n```tsx\n{code}\n```")
+    folder.mkdir(parents=True, exist_ok=True)
+    target = folder / "KIT.md"
+    target.write_text("\n\n".join(parts) + "\n", encoding="utf-8")
+    return target
+
+
 def ensure_template(fmt: m.Format) -> Path:
     """Make sure the format has a working template, seeded from the starter."""
     folder = template_dir(fmt)
@@ -151,6 +178,7 @@ def prepare_video_dir(db: Session, video: m.Video, fmt: m.Format) -> Path:
     folder = video_dir(video)
     _copy(version_dir(fmt, fmt.current_template_version), folder / "template")
     (folder / "public").mkdir(parents=True, exist_ok=True)
+    write_kit_reference(folder)
     video.template_version = fmt.current_template_version
     db.flush()
     return folder

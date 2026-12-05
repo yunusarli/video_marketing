@@ -4,6 +4,14 @@
  */
 import createClient, { type Middleware } from "openapi-fetch";
 
+import type {
+  AccountStatus,
+  Dashboard,
+  FormatMetrics,
+  ProfileMetrics,
+  Schedule,
+  Voice,
+} from "./api-shapes";
 import type { components, paths } from "./api-types";
 
 type Schemas = components["schemas"];
@@ -17,6 +25,21 @@ export type Notification = Schemas["NotificationOut"];
 export type ChatDetail = Schemas["ChatOut"];
 export type ChatMessage = Schemas["MessageOut"];
 export type ChatOpen = Schemas["ChatOpen"];
+export type Profile = Schemas["ProfileOut"];
+export type ProfileInput = Schemas["ProfileIn"];
+export type ProfilePatch = Schemas["ProfilePatch"];
+export type Format = Schemas["FormatOut"];
+export type FormatInput = Schemas["FormatIn"];
+export type FormatPatch = Schemas["FormatPatch"];
+export type TemplateVersion = Schemas["VersionOut"];
+export type Hook = Schemas["HookOut"];
+export type HookInput = Schemas["HookIn"];
+export type HookPatch = Schemas["HookPatch"];
+export type Video = Schemas["VideoOut"];
+export type VideoPost = Schemas["PostOut"];
+export type Finding = Schemas["FindingOut"];
+export type WeeklyReport = Schemas["ReportOut"];
+export type Approval = Schemas["ApprovalOut"];
 
 export const LOGIN_PATH = "/login";
 
@@ -215,6 +238,136 @@ export const chatsApi = {
   },
 };
 
+const profileAt = (profileId: string) => ({ params: { path: { profile_id: profileId } } });
+const formatAt = (formatId: string) => ({ params: { path: { format_id: formatId } } });
+const videoAt = (videoId: string) => ({ params: { path: { video_id: videoId } } });
+const hookAt = (hookId: string) => ({ params: { path: { hook_id: hookId } } });
+
+/**
+ * Endpoints without a response model are typed as a bare dictionary by the schema. Their shapes
+ * are declared by hand in `api-shapes.ts`; this names the one place where that trust is given.
+ */
+async function shaped<T>(call: Promise<Result<unknown>>): Promise<T> {
+  return (await unwrap(call)) as T;
+}
+
+export const profilesApi = {
+  list: (projectId: string) =>
+    unwrap(
+      api.GET("/api/projects/{project_id}/profiles", {
+        params: { path: { project_id: projectId } },
+      }),
+    ),
+  create: (projectId: string, body: ProfileInput) =>
+    unwrap(
+      api.POST("/api/projects/{project_id}/profiles", {
+        params: { path: { project_id: projectId } },
+        body,
+      }),
+    ),
+  read: (profileId: string) => unwrap(api.GET("/api/profiles/{profile_id}", profileAt(profileId))),
+  update: (profileId: string, body: ProfilePatch) =>
+    unwrap(api.PATCH("/api/profiles/{profile_id}", { ...profileAt(profileId), body })),
+  pause: (profileId: string) =>
+    unwrap(api.POST("/api/profiles/{profile_id}/pause", profileAt(profileId))),
+  resume: (profileId: string) =>
+    unwrap(api.POST("/api/profiles/{profile_id}/resume", profileAt(profileId))),
+  remove: (profileId: string) =>
+    unwrap(api.DELETE("/api/profiles/{profile_id}", profileAt(profileId))),
+  accounts: (profileId: string) =>
+    shaped<AccountStatus>(api.GET("/api/profiles/{profile_id}/accounts", profileAt(profileId))),
+  schedule: (profileId: string, days = 7) =>
+    shaped<Schedule>(
+      api.GET("/api/profiles/{profile_id}/schedule", {
+        params: { path: { profile_id: profileId }, query: { days } },
+      }),
+    ),
+  metrics: (profileId: string) =>
+    shaped<ProfileMetrics>(api.GET("/api/profiles/{profile_id}/metrics", profileAt(profileId))),
+  reports: (profileId: string) =>
+    unwrap(api.GET("/api/profiles/{profile_id}/reports", profileAt(profileId))),
+  findings: (profileId: string) =>
+    unwrap(api.GET("/api/profiles/{profile_id}/findings", profileAt(profileId))),
+};
+
+export const voicesApi = {
+  list: () => shaped<Voice[]>(api.GET("/api/voices")),
+};
+
+export const formatsApi = {
+  list: (profileId: string) =>
+    unwrap(api.GET("/api/profiles/{profile_id}/formats", profileAt(profileId))),
+  create: (profileId: string, body: FormatInput) =>
+    unwrap(api.POST("/api/profiles/{profile_id}/formats", { ...profileAt(profileId), body })),
+  read: (formatId: string) => unwrap(api.GET("/api/formats/{format_id}", formatAt(formatId))),
+  update: (formatId: string, body: FormatPatch) =>
+    unwrap(api.PATCH("/api/formats/{format_id}", { ...formatAt(formatId), body })),
+  build: (formatId: string) =>
+    unwrap(api.POST("/api/formats/{format_id}/build", formatAt(formatId))),
+  approve: (formatId: string) =>
+    unwrap(api.POST("/api/formats/{format_id}/approve", formatAt(formatId))),
+  reject: (formatId: string) =>
+    unwrap(api.POST("/api/formats/{format_id}/reject", formatAt(formatId))),
+  retire: (formatId: string) =>
+    unwrap(api.POST("/api/formats/{format_id}/retire", formatAt(formatId))),
+  pause: (formatId: string) =>
+    unwrap(api.POST("/api/formats/{format_id}/pause", formatAt(formatId))),
+  resume: (formatId: string) =>
+    unwrap(api.POST("/api/formats/{format_id}/resume", formatAt(formatId))),
+  versions: (formatId: string) =>
+    unwrap(api.GET("/api/formats/{format_id}/versions", formatAt(formatId))),
+  restoreVersion: (formatId: string, number: number) =>
+    unwrap(
+      api.POST("/api/formats/{format_id}/versions/{number}/restore", {
+        params: { path: { format_id: formatId, number } },
+      }),
+    ),
+  metrics: (formatId: string) =>
+    shaped<FormatMetrics>(api.GET("/api/formats/{format_id}/metrics", formatAt(formatId))),
+};
+
+export const hooksApi = {
+  list: (formatId: string) => unwrap(api.GET("/api/formats/{format_id}/hooks", formatAt(formatId))),
+  create: (formatId: string, body: HookInput) =>
+    unwrap(api.POST("/api/formats/{format_id}/hooks", { ...formatAt(formatId), body })),
+  update: (hookId: string, body: HookPatch) =>
+    unwrap(api.PATCH("/api/hooks/{hook_id}", { ...hookAt(hookId), body })),
+  remove: (hookId: string) => unwrap(api.DELETE("/api/hooks/{hook_id}", hookAt(hookId))),
+};
+
+export const videosApi = {
+  listForFormat: (formatId: string) =>
+    unwrap(api.GET("/api/formats/{format_id}/videos", formatAt(formatId))),
+  read: (videoId: string) => unwrap(api.GET("/api/videos/{video_id}", videoAt(videoId))),
+  sample: (formatId: string) =>
+    unwrap(api.POST("/api/formats/{format_id}/videos/sample", formatAt(formatId))),
+  retry: (videoId: string) => unwrap(api.POST("/api/videos/{video_id}/retry", videoAt(videoId))),
+  publish: (videoId: string) =>
+    unwrap(api.POST("/api/videos/{video_id}/publish", videoAt(videoId))),
+  remove: (videoId: string) => unwrap(api.DELETE("/api/videos/{video_id}", videoAt(videoId))),
+};
+
+export const findingsApi = {
+  listForProject: (projectId: string) =>
+    unwrap(
+      api.GET("/api/projects/{project_id}/findings", {
+        params: { path: { project_id: projectId } },
+      }),
+    ),
+  remove: (findingId: string) =>
+    unwrap(
+      api.DELETE("/api/findings/{finding_id}", { params: { path: { finding_id: findingId } } }),
+    ),
+};
+
+export const approvalsApi = {
+  list: () => unwrap(api.GET("/api/approvals")),
+};
+
+export const dashboardApi = {
+  read: () => shaped<Dashboard>(api.GET("/api/dashboard")),
+};
+
 /** SWR cache keys. One place, so a mutation can refresh exactly what it changed. */
 export const keys = {
   me: "me",
@@ -223,4 +376,21 @@ export const keys = {
   assets: (projectId: string) => `projects/${projectId}/assets`,
   notifications: "notifications",
   unreadCount: "notifications/unread-count",
+  projectFindings: (projectId: string) => `projects/${projectId}/findings`,
+  profiles: (projectId: string) => `projects/${projectId}/profiles`,
+  profile: (profileId: string) => `profiles/${profileId}`,
+  accounts: (profileId: string) => `profiles/${profileId}/accounts`,
+  schedule: (profileId: string) => `profiles/${profileId}/schedule`,
+  profileFindings: (profileId: string) => `profiles/${profileId}/findings`,
+  profileMetrics: (profileId: string) => `profiles/${profileId}/metrics`,
+  reports: (profileId: string) => `profiles/${profileId}/reports`,
+  formats: (profileId: string) => `profiles/${profileId}/formats`,
+  format: (formatId: string) => `formats/${formatId}`,
+  versions: (formatId: string) => `formats/${formatId}/versions`,
+  formatMetrics: (formatId: string) => `formats/${formatId}/metrics`,
+  hooks: (formatId: string) => `formats/${formatId}/hooks`,
+  videos: (formatId: string) => `formats/${formatId}/videos`,
+  voices: "voices",
+  approvals: "approvals",
+  dashboard: "dashboard",
 } as const;

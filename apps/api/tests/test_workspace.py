@@ -107,3 +107,21 @@ def test_two_profiles_have_separate_folders(db, project, profile, fmt):
     a, b = ws.format_dir(fmt), ws.format_dir(other_fmt)
     assert a != b
     assert ws.profile_dir(project.id, profile.id) not in b.parents
+
+
+def test_the_kit_reference_holds_the_kits_real_source(tmp_path):
+    path = ws.write_kit_reference(tmp_path)
+    text = path.read_text(encoding="utf-8")
+    assert path.name == "KIT.md"
+    assert "export const Captions" in text
+    assert "export type VideoProps" in text
+    assert "registerVideo" in text
+
+
+def test_a_video_folder_gets_the_kit_reference_outside_its_template(db, fmt):
+    video = m.Video(project_id=fmt.project_id, profile_id=fmt.profile_id, format_id=fmt.id)
+    db.add(video)
+    db.flush()
+    folder = ws.prepare_video_dir(db, video, fmt)
+    assert (folder / "KIT.md").is_file()
+    assert not (folder / "template" / "KIT.md").exists()

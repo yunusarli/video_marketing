@@ -7,6 +7,7 @@ import useSWR, { useSWRConfig } from "swr";
 
 import { Section } from "@/components/ui/card";
 import { Alert, Badge, EmptyState, PageHeader, Spinner } from "@/components/ui/feedback";
+import { DashboardSummary } from "@/features/dashboard/dashboard-summary";
 import { keys, projectsApi, type Project, type ProjectInput } from "@/lib/api";
 import { projectPath } from "@/lib/navigation";
 import { formatRelative } from "@/lib/utils";
@@ -101,6 +102,8 @@ export function ProjectsPage() {
           </Section>
         </div>
       </div>
+
+      <DashboardSummary />
     </div>
   );
 }

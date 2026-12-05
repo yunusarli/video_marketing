@@ -7,6 +7,7 @@ from vmp import formats as f
 from vmp import models as m
 from vmp.agents.roles import ROLES, Scope, build_request
 from vmp.agents.runner import run_tool
+from vmp.clients.elevenlabs import ElevenLabsError
 from vmp.video import media
 from vmp.video import workspace as ws
 
@@ -209,9 +210,7 @@ async def test_list_project_formats_shows_other_profiles_names_and_statuses_only
         db, "format_research", Scope(project.id, profile.id), "list_project_formats", {}
     )
     result = json.loads(text)
-    assert result["other_profiles"] == [
-        {"profile": "Amora UK", "name": "Texting mistakes", "status": "building"}
-    ]
+    assert result["other_profiles"] == [{"name": "Texting mistakes", "status": "building"}]
     assert [x["name"] for x in result["this_profile"]] == ["Mine"]
     assert "Secret details" not in text
 
@@ -302,7 +301,7 @@ async def test_the_video_agent_works_in_the_formats_template_folder(db, project,
     db.commit()
     request = build_request(db, "video", Scope(project.id, profile.id, fmt.id), "hello")
     assert request.cwd == ws.template_dir(fmt)
-    assert request.allowed_roots == [ws.format_dir(fmt)]
+    assert request.allowed_roots == [ws.template_dir(fmt), ws.format_dir(fmt) / "preview"]
     assert {"Read", "Write", "Edit"} <= set(request.builtin_tools)
 
 
@@ -384,3 +383,35 @@ async def test_the_analytics_agent_adds_hooks_to_a_format_of_its_profile_only(
     )
     assert is_error is True
     assert db.query(m.Hook).count() == 1
+
+
+async def test_the_video_agent_gets_the_kit_reference_next_to_its_template(
+    db, project, profile, services
+):
+    fmt = f.create_format(db, profile, name="Story")
+    db.commit()
+    request = build_request(db, "video", Scope(project.id, profile.id, fmt.id), "hello")
+    assert (ws.format_dir(fmt) / "preview" / "KIT.md").is_file()
+    assert "../preview/KIT.md" in request.system_prompt
+
+
+async def test_analyze_video_returns_the_transcript_of_what_is_said(
+    db, project, services, monkeypatch, tmp_dir
+):
+    source = make_test_video(tmp_dir / "source.mp4", seconds=4)
+
+    def fake_fetch(url, target):
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(source.read_bytes())
+        return target
+
+    monkeypatch.setattr(media, "fetch_video", fake_fetch)
+    request = build_request(db, "competitor", Scope(project.id), "hello")
+    _, text = await run_tool(request, "analyze_video", {"url": "https://x.example/v.mp4"})
+    assert json.loads(text)["transcript"] == "Words spoken in the video."
+
+    services.tts.error = ElevenLabsError("quota", 401)
+    is_error, text = await run_tool(request, "analyze_video", {"url": "https://x.example/v.mp4"})
+    assert is_error is False
+    assert json.loads(text)["transcript"] == ""
+    assert len(json.loads(text)["frames"]) == 6

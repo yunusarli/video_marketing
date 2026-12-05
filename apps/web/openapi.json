@@ -350,6 +350,7 @@
       "delete": {
         "tags": ["projects"],
         "summary": "Delete Project",
+        "description": "Delete the project. Its posts that are scheduled but not out yet are cancelled.",
         "operationId": "delete_project_api_projects__project_id__delete",
         "parameters": [
           {
@@ -833,6 +834,7 @@
       "delete": {
         "tags": ["profiles"],
         "summary": "Delete Profile",
+        "description": "Delete the profile. Its posts that are scheduled but not out yet are cancelled.",
         "operationId": "delete_profile_api_profiles__profile_id__delete",
         "parameters": [
           {
@@ -1602,6 +1604,7 @@
       "post": {
         "tags": ["formats"],
         "summary": "Retire Format",
+        "description": "Retire the format. Posts of it that are scheduled but not out yet are cancelled.",
         "operationId": "retire_format_api_formats__format_id__retire_post",
         "parameters": [
           {

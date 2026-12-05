@@ -29,25 +29,24 @@ export const projectSections: SectionDef[] = [
   { segment: "", label: "Overview", status: "ready" },
   { segment: "assets", label: "Assets", status: "ready" },
   { segment: "intake", label: "Intake chat", status: "ready" },
-  // ---- Second pass: build the route, then set status to "ready". ----
-  { segment: "competitors", label: "Competitors", status: "planned" },
-  { segment: "profiles", label: "Profiles", status: "planned" },
+  { segment: "competitors", label: "Competitors", status: "ready" },
+  { segment: "profiles", label: "Profiles", status: "ready" },
 ];
 
-/** Sections of /projects/[projectId]/profiles/[profileId]. None are built yet. */
+/** Sections of /projects/[projectId]/profiles/[profileId]. */
 export const profileSections: SectionDef[] = [
-  { segment: "", label: "Formats", status: "planned" },
-  { segment: "schedule", label: "Schedule", status: "planned" },
-  { segment: "research", label: "Format research", status: "planned" },
-  { segment: "reports", label: "Weekly reports", status: "planned" },
+  { segment: "", label: "Formats", status: "ready" },
+  { segment: "schedule", label: "Schedule", status: "ready" },
+  { segment: "research", label: "Format research", status: "ready" },
+  { segment: "reports", label: "Weekly reports", status: "ready" },
 ];
 
-/** Sections of .../formats/[formatId]. None are built yet. */
+/** Sections of .../formats/[formatId]. */
 export const formatSections: SectionDef[] = [
-  { segment: "", label: "Videos", status: "planned" },
-  { segment: "hooks", label: "Hooks", status: "planned" },
-  { segment: "template", label: "Template", status: "planned" },
-  { segment: "chat", label: "Video agent", status: "planned" },
+  { segment: "", label: "Videos", status: "ready" },
+  { segment: "hooks", label: "Hooks", status: "ready" },
+  { segment: "template", label: "Template", status: "ready" },
+  { segment: "chat", label: "Video agent", status: "ready" },
 ];
 
 export interface PrimaryNavItem {
@@ -61,8 +60,7 @@ export interface PrimaryNavItem {
 export const primaryNav: PrimaryNavItem[] = [
   { href: "/projects", label: "Projects", icon: "projects", status: "ready" },
   { href: "/notifications", label: "Notifications", icon: "notifications", status: "ready" },
-  // ---- Second pass ----
-  { href: "/approvals", label: "Approvals", icon: "approvals", status: "planned" },
+  { href: "/approvals", label: "Approvals", icon: "approvals", status: "ready" },
 ];
 
 export const projectPath = (projectId: string) => `/projects/${projectId}`;

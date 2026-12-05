@@ -135,3 +135,22 @@ def test_list_voices():
     voices = client_with(handler).list_voices()
     assert [v["voice_id"] for v in voices] == ["a1", "b2"]
     assert voices[1]["preview_url"] == "https://x/p.mp3"
+
+
+def test_transcribe_sends_the_audio_and_returns_the_text(tmp_path):
+    seen = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["path"] = request.url.path
+        seen["body"] = request.content
+        seen["type"] = request.headers["content-type"]
+        return httpx.Response(200, json={"text": "Stop texting like this.", "words": []})
+
+    audio = tmp_path / "audio.mp3"
+    audio.write_bytes(b"MP3DATA")
+    text = client_with(handler).transcribe(audio)
+
+    assert text == "Stop texting like this."
+    assert seen["path"] == "/v1/speech-to-text"
+    assert seen["type"].startswith("multipart/form-data")
+    assert b"MP3DATA" in seen["body"] and b"scribe_v1" in seen["body"]

@@ -45,3 +45,40 @@ export function formatBytes(bytes: number): string {
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
+
+const whole = new Intl.NumberFormat("en");
+
+/** 12400 → "12,400"; a missing number → "–". */
+export function formatNumber(value: number | null | undefined): string {
+  return value === null || value === undefined ? "–" : whole.format(value);
+}
+
+/** 0.412 → "41%"; a missing rate → "–". */
+export function formatPercent(rate: number | null | undefined): string {
+  return rate === null || rate === undefined ? "–" : `${Math.round(rate * 100)}%`;
+}
+
+/** A moment shown on the clock of a time zone: "Sun, Dec 6, 18:00". */
+export function formatInZone(iso: string, timeZone: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  const options: Intl.DateTimeFormatOptions = {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  };
+  try {
+    return new Intl.DateTimeFormat("en", { ...options, timeZone }).format(date);
+  } catch {
+    // An unknown zone name: the API falls back to UTC, so do the same.
+    return new Intl.DateTimeFormat("en", { ...options, timeZone: "UTC" }).format(date);
+  }
+}
+
+/** Only http(s) addresses are turned into links. */
+export function isHttpUrl(value: unknown): value is string {
+  return typeof value === "string" && /^https?:\/\/\S+$/i.test(value.trim());
+}

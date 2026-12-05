@@ -184,6 +184,11 @@ class FakeTTS:
         ends = [round((i + 1) * 0.1, 3) for i in range(len(chars))]
         return Speech(audio=b"ID3fake-mp3", characters=chars, starts=starts, ends=ends)
 
+    def transcribe(self, path):
+        if self.error is not None:
+            raise self.error
+        return "Words spoken in the video."
+
     def list_voices(self):
         return [{"voice_id": "voice-1", "name": "Rachel", "labels": {}, "preview_url": ""}]
 

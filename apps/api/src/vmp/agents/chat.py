@@ -12,7 +12,7 @@ from vmp import models as m
 from vmp.agents.roles import ROLES, Scope, build_request
 from vmp.agents.runner import AgentRunner
 from vmp.db import session_scope
-from vmp.notifications import notify_project
+from vmp.notifications import notify_project, resolve
 
 
 def scope_of(session: m.AgentSession) -> Scope:
@@ -144,6 +144,10 @@ async def send(
                     session_id=session_id, role="assistant", content=reply, events=tool_events
                 )
             )
+        project = db.get(m.Project, scope.project_id)
+        if not error and project is not None:
+            # The agent works again: a later failure is a new problem and is reported again.
+            resolve(db, project.workspace_id, f"agent_error:{session_id}")
         if error:
             db.add(m.Message(session_id=session_id, role="system", content=f"Error: {error}"))
             notify_project(

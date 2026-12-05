@@ -126,6 +126,6 @@ def test_formats_of_other_profiles_shows_names_and_statuses_only(db, project, pr
     listed = f.formats_of_other_profiles(db, profile)
 
     assert listed == [
-        {"profile": "Amora UK", "name": "POV skits", "status": "rejected"},
-        {"profile": "Amora UK", "name": "Texting mistakes", "status": "live"},
+        {"name": "POV skits", "status": "rejected"},
+        {"name": "Texting mistakes", "status": "live"},
     ]
