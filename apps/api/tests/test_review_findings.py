@@ -495,3 +495,118 @@ async def test_an_agent_that_fails_again_after_working_is_reported_again(db, pro
     notices = db.query(m.Notification).filter_by(kind="agent_error").all()
     assert len(notices) == 2
     assert sum(n.resolved_at is None for n in notices) == 1
+
+
+# --- second round: pausing, uploads, the Claude login, long jobs -------------------------
+
+
+def _scheduled_video(db, profile, fmt, services):
+    from vmp.video import publish
+
+    video = m.Video(
+        project_id=profile.project_id,
+        profile_id=profile.id,
+        format_id=fmt.id,
+        status="reviewed",
+        storage_key="videos/x.mp4",
+        caption="c",
+    )
+    db.add(video)
+    db.flush()
+    services.storage.save("videos/x.mp4", b"mp4", "video/mp4")
+    publish.publish(db, video, services, scheduled_at=m.now() + timedelta(hours=5))
+    db.commit()
+    return video
+
+
+def test_pausing_a_format_cancels_its_scheduled_posts(client, db, profile, fmt, services):
+    video = _scheduled_video(db, profile, fmt, services)
+    assert client.post(f"/api/formats/{fmt.id}/pause").status_code == 200
+    db.expire_all()
+    assert db.get(m.Video, video.id).status == "skipped"
+    assert len(services.uploadpost.cancelled) == 1
+
+
+def test_pausing_a_profile_cancels_its_scheduled_posts(client, db, profile, fmt, services):
+    video = _scheduled_video(db, profile, fmt, services)
+    assert client.post(f"/api/profiles/{profile.id}/pause").status_code == 200
+    db.expire_all()
+    assert db.get(m.Video, video.id).status == "skipped"
+    assert len(services.uploadpost.cancelled) == 1
+
+
+def test_an_upload_whose_bytes_are_not_the_declared_image_is_refused(client):
+    pid = client.post("/api/projects", json={"name": "Amora"}).json()["id"]
+    r = client.post(
+        f"/api/projects/{pid}/assets",
+        files={"file": ("page.png", b"<html><script>alert(1)</script></html>", "image/png")},
+    )
+    assert r.status_code == 415
+
+
+def test_a_claude_login_that_stopped_working_is_reported_and_cleared(
+    db, workspace, services, settings, monkeypatch
+):
+    from tests.fakes import Fail
+
+    monkeypatch.setattr(settings, "anthropic_api_key", "key")
+    services.runner.on("health_check", [Fail("Invalid API key", "exception")], [Say("ok")], [])
+    enqueue(db, "check_claude", {})
+    run_jobs(1)
+    notice = db.query(m.Notification).one()
+    assert notice.kind == "claude_login_failed"
+    assert "Invalid API key" in notice.body
+    assert notice.resolved_at is None
+
+    enqueue(db, "check_claude", {})
+    run_jobs(1)
+    db.expire_all()
+    assert db.query(m.Notification).one().resolved_at is not None
+    request = services.runner.requests_for("health_check")[0]
+    assert request.tools == [] and request.builtin_tools == [] and request.max_turns == 1
+
+
+def test_the_claude_login_is_not_tried_when_none_is_configured(
+    db, workspace, services, settings, monkeypatch
+):
+    monkeypatch.setattr(settings, "anthropic_api_key", "")
+    monkeypatch.setattr(settings, "claude_code_oauth_token", "")
+    enqueue(db, "check_claude", {})
+    run_jobs(1)
+    assert services.runner.requests_for("health_check") == []
+
+
+def test_the_tick_checks_the_claude_login_once_a_day(db, profile, fmt):
+    from datetime import UTC, datetime
+
+    from vmp.jobs import scheduler
+
+    start = datetime(2026, 12, 7, 9, 0, tzinfo=UTC)
+    for hours in (0, 1, 5):
+        scheduler.tick(db, start + timedelta(hours=hours))
+    db.commit()
+    assert db.query(m.Job).filter_by(kind="check_claude").count() == 1
+
+
+def test_a_long_job_is_not_started_a_second_time_while_it_still_runs(db):
+    import time
+
+    from vmp.db import get_sessionmaker
+    from vmp.jobs import queue, worker
+
+    queue.enqueue(db, "long", {})
+    db.commit()
+    seen = {}
+
+    def long_job(payload):
+        with get_sessionmaker()() as other:
+            job = other.query(m.Job).one()
+            job.locked_at = m.now() - timedelta(hours=5)  # as if it began five hours ago
+            other.commit()
+            time.sleep(0.4)
+            seen["requeued"] = queue.requeue_stale(other, timedelta(hours=4))
+
+    assert worker.run_once("w", handlers={"long": long_job}, heartbeat_seconds=0.05)
+    assert seen["requeued"] == 0
+    db.expire_all()
+    assert db.query(m.Job).one().status == "done"

@@ -184,6 +184,7 @@ def retire_format(fmt: FormatDep, db: Db):
 @router.post("/formats/{format_id}/pause", response_model=FormatOut)
 def pause_format(fmt: FormatDep, db: Db):
     fmt.paused = True
+    publish.cancel_scheduled(db, get_services(), format_id=fmt.id)
     db.commit()
     return fmt
 

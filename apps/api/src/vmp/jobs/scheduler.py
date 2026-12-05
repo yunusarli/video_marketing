@@ -205,5 +205,8 @@ def tick(db: Session, now: datetime | None = None) -> None:
 
     hour = now.replace(minute=0, second=0, microsecond=0)
     queue.enqueue(db, "check_health", {}, dedupe_key=f"health:{hour.isoformat()}", max_attempts=1)
+    queue.enqueue(
+        db, "check_claude", {}, dedupe_key=f"claude:{now.date().isoformat()}", max_attempts=1
+    )
     ensure_tick(db, after=now)
     db.commit()

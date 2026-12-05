@@ -25,6 +25,7 @@ def run_once(
     handlers: Mapping[str, Handler] | None = None,
     *,
     retry_in: timedelta | None = None,
+    heartbeat_seconds: float = 60.0,
 ) -> bool:
     """Run one due job. Returns False when there was nothing to do."""
     if handlers is None:
@@ -40,6 +41,11 @@ def run_once(
             queue.fail(db, job, f"no handler for job kind {job.kind!r}", give_up=True)
             return True
         log.info("job %s %s attempt %s", job.kind, job.id, job.attempts)
+        alive = threading.Event()
+        beat = threading.Thread(
+            target=_heartbeat, args=(job.id, alive, heartbeat_seconds), daemon=True
+        )
+        beat.start()
         try:
             payload = {**job.payload, "_attempt": job.attempts, "_max_attempts": job.max_attempts}
             result = handler(payload)
@@ -53,7 +59,20 @@ def run_once(
             queue.fail(db, job, detail, retry_in=retry_in)
         else:
             queue.complete(db, job)
+        finally:
+            alive.set()
+            beat.join()
         return True
+
+
+def _heartbeat(job_id: Any, done: threading.Event, seconds: float) -> None:
+    """Refresh the job's lock while it runs, so a long job is not taken for a dead one."""
+    while not done.wait(seconds):
+        try:
+            with get_sessionmaker()() as db:
+                queue.touch(db, job_id)
+        except Exception:
+            log.exception("heartbeat failed for job %s", job_id)
 
 
 async def _await(awaitable: Any) -> Any:

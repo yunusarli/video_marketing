@@ -271,6 +271,44 @@ async def build_format(payload: dict[str, Any]) -> None:
     await build.build_format(UUID(payload["format_id"]), get_services())
 
 
+@handler("check_claude")
+async def check_claude(payload: dict[str, Any]) -> None:
+    """Ask Claude for one word, to learn whether the configured login still works."""
+    from vmp.agents.runner import AgentRequest
+    from vmp.notifications import notify, resolve
+    from vmp.services import get_services
+    from vmp.settings import get_settings
+
+    if not get_settings().claude_configured:
+        return  # check_health reports a missing login
+    request = AgentRequest(
+        role="health_check",
+        prompt="Reply with the single word: ok",
+        system_prompt="You answer a connection check with one word.",
+        max_turns=1,
+    )
+    error = ""
+    async for event in get_services().runner.run(request):
+        if event.type == "error" or (event.type == "done" and event.is_error):
+            error = error or event.text or "The run ended with an error."
+    with session_scope() as db:
+        for workspace in db.scalars(select(m.Workspace)):
+            if not error:
+                resolve(db, workspace.id, "health:claude_login")
+                continue
+            notify(
+                db,
+                workspace.id,
+                kind="claude_login_failed",
+                severity="error",
+                title="The Claude login does not work",
+                body="A test call to Claude failed, so agents and video production will fail "
+                "too. Renew CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY. "
+                f"Claude said: {error[:500]}",
+                dedupe_key="health:claude_login",
+            )
+
+
 @handler("check_health")
 def check_health(payload: dict[str, Any]) -> None:
     """Verify the Claude login and each profile's upload-post accounts.

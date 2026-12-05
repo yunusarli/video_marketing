@@ -134,6 +134,17 @@ def list_assets(project: ProjectDep, db: Db):
     return [asset_out(a) for a in assets]
 
 
+def _looks_like(content_type: str, data: bytes) -> bool:
+    """Whether the bytes start the way a file of the declared image type does."""
+    if content_type == "image/png":
+        return data.startswith(bytes.fromhex("89504e470d0a1a0a"))
+    if content_type == "image/jpeg":
+        return data.startswith(bytes.fromhex("ffd8ff"))
+    if content_type == "image/webp":
+        return data[:4] == b"RIFF" and data[8:12] == b"WEBP"
+    return False
+
+
 @router.post("/{project_id}/assets", response_model=AssetOut, status_code=status.HTTP_201_CREATED)
 async def upload_asset(
     project: ProjectDep,
@@ -151,6 +162,11 @@ async def upload_asset(
     data = await file.read(limit + 1)
     if len(data) > limit:
         raise HTTPException(413, f"File is larger than {limit} bytes")
+    if not _looks_like(content_type, data):
+        raise HTTPException(
+            status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+            "The file's content is not the image type it claims to be",
+        )
     asset_id = uuid.uuid4()
     key = f"projects/{project.id}/assets/{asset_id}{IMAGE_TYPES[content_type]}"
     get_storage().save(key, data, content_type)

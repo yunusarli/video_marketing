@@ -183,6 +183,7 @@ def update_profile(body: ProfilePatch, profile: ProfileDep, db: Db):
 @router.post("/profiles/{profile_id}/pause", response_model=ProfileOut)
 def pause_profile(profile: ProfileDep, db: Db):
     profile.paused = True
+    publish.cancel_scheduled(db, get_services(), profile_id=profile.id)
     db.commit()
     return profile
 

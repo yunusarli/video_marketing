@@ -95,6 +95,14 @@ def fail(
     db.commit()
 
 
+def touch(db: Session, job_id: Any) -> None:
+    """Say that a running job is still being worked on."""
+    db.execute(
+        update(m.Job).where(m.Job.id == job_id, m.Job.status == "running").values(locked_at=m.now())
+    )
+    db.commit()
+
+
 def requeue_stale(db: Session, older_than: timedelta = timedelta(hours=2)) -> int:
     """Put back jobs whose worker died while running them."""
     result = db.execute(
