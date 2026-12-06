@@ -1,11 +1,19 @@
 #!/bin/bash
 # One-time setup of this app on the shared VM. Run as root from a checkout of the
-# repository's infra/prod folder: ./provision.sh <domain> <owner-email>
+# repository's infra/prod folder: ./provision.sh <domain> <owner-email> [bucket]
+# With a bucket, files are kept in that Google Cloud Storage bucket; without, on this disk.
 # Safe to run again. Docker, nginx, certbot and gcloud are already on this VM; nothing of
 # the other apps is touched.
 set -euo pipefail
 DOMAIN=${1:?usage: provision.sh <domain> <owner-email>}
 OWNER_EMAIL=${2:?usage: provision.sh <domain> <owner-email>}
+BUCKET=${3:-}
+if [ -n "$BUCKET" ]; then
+  STORAGE="STORAGE_BACKEND=gcs
+GCS_BUCKET=$BUCKET"
+else
+  STORAGE="STORAGE_BACKEND=local"
+fi
 HERE=$(cd "$(dirname "$0")" && pwd)
 
 echo "== /opt/vmp"
@@ -17,7 +25,7 @@ cat > /opt/vmp/config.env <<CONFIG
 OWNER_EMAIL=$OWNER_EMAIL
 PUBLIC_BASE_URL=https://$DOMAIN
 WEB_ORIGIN=https://$DOMAIN
-STORAGE_BACKEND=local
+$STORAGE
 CONFIG
 
 echo "== nginx site"

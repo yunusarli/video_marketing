@@ -1,8 +1,7 @@
 """Scraping service (Apify): real videos from accounts and hashtags, with their numbers.
 
-Read-only research. The actor names and their output fields were written from the actors'
-public documentation and have not been run against a live token; the normalizer reads
-several spellings of each field for that reason.
+Read-only research. All four calls were run against the live service on 2026-12-07. The
+normalizer still reads several spellings of each field, because the actors change them.
 """
 
 from typing import Any

@@ -44,14 +44,14 @@ Settings that are not secret (`OWNER_EMAIL`, `PUBLIC_BASE_URL`, `WEB_ORIGIN`) ar
 
 ## The scripts on the VM are copies
 
-`deploy.sh`, `autodeploy.sh` and `docker-compose.yml` in `/opt/vmp` are copied by `infra/prod/provision.sh` and are **not** updated by a push. After changing them, copy the files from `infra/prod/` to the VM and run `sudo ./provision.sh <domain> <owner-email>` again; it is safe to repeat. Copy files with LF line endings: a CRLF shebang does not run on Linux.
+`deploy.sh`, `autodeploy.sh` and `docker-compose.yml` in `/opt/vmp` are copied by `infra/prod/provision.sh` and are **not** updated by a push. After changing them, copy the files from `infra/prod/` to the VM and run `sudo ./provision.sh <domain> <owner-email> vmp-media-prod` again; it is safe to repeat. Copy files with LF line endings: a CRLF shebang does not run on Linux.
 
 SSH is through IAP only: `gcloud compute ssh amora-backend-server --zone us-central1-c --tunnel-through-iap`.
 
 ## The domain
 
 1. Point an A record for the domain at `35.209.146.50`.
-2. On the VM: `sudo ./provision.sh <domain> <owner-email>`, then `sudo certbot --nginx -d <domain>`, then `sudo /opt/vmp/deploy.sh`.
+2. On the VM: `sudo ./provision.sh <domain> <owner-email> [bucket]`, then `sudo certbot --nginx -d <domain>`, then `sudo /opt/vmp/deploy.sh`.
 3. In GitHub, set the repository variable `PROD_URL` to `https://<domain>`.
 
 ## Looking at it
@@ -79,7 +79,7 @@ Migrations are not rolled back by this; a release whose migration removes someth
 
 ## Backups
 
-The database is covered by the daily disk snapshots of `db-server`. The `vmp-data` volume on the VM holds the template versions and finished videos and has no backup of its own yet.
+The database is covered by the daily disk snapshots of `db-server`. Uploaded assets and finished videos are in the bucket `vmp-media-prod` (private; the app hands out signed links, which needs the VM's service account to hold Service Account Token Creator on itself). The `vmp-data` volume on the VM holds the agents' workspaces, with the template versions and repository copies, and has no backup of its own yet.
 
 ## A machine of its own
 
