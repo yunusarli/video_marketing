@@ -70,8 +70,8 @@ Point `latest` at an earlier commit's images; the VM follows within 20 seconds:
 
 ```sh
 R=us-central1-docker.pkg.dev/lucid-authority-500816-m1/vmp
-gcloud artifacts docker tags add $R/web:<sha> $R/web:latest
-gcloud artifacts docker tags add $R/api:<sha> $R/api:latest
+docker buildx imagetools create --tag $R/web:latest $R/web:<sha>
+docker buildx imagetools create --tag $R/api:latest $R/api:<sha>
 ```
 
 Migrations are not rolled back by this; a release whose migration removes something needs its own plan.

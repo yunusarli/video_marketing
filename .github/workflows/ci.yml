@@ -115,10 +115,13 @@ jobs:
       - uses: google-github-actions/setup-gcloud@v2
       # Moving `latest` IS the deploy. Web first: the VM deploys when either tag moves,
       # and by the time it reads the API tag both point at this commit.
+      # A retag inside the registry: nothing is pulled or pushed, and it needs no more
+      # than the right to push.
+      - run: gcloud auth configure-docker us-central1-docker.pkg.dev --quiet
       - name: Point latest at this commit
         run: |
-          gcloud artifacts docker tags add "$REGISTRY/web:${{ github.sha }}" "$REGISTRY/web:latest" --quiet
-          gcloud artifacts docker tags add "$REGISTRY/api:${{ github.sha }}" "$REGISTRY/api:latest" --quiet
+          docker buildx imagetools create --tag "$REGISTRY/web:latest" "$REGISTRY/web:${{ github.sha }}"
+          docker buildx imagetools create --tag "$REGISTRY/api:latest" "$REGISTRY/api:${{ github.sha }}"
       # A moved tag is not a deploy until the server runs it.
       - name: Server runs this commit
         if: vars.PROD_URL != ''
