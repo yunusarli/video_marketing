@@ -33,7 +33,7 @@ The platform researches what works in each app's niche, produces code-rendered v
 
 | Level | Contents |
 | --- | --- |
-| Project | App info and brand (logo, colors, store listings), competitor research, app assets such as screenshots |
+| Project | App info and brand (logo, colors, store listings), competitor research, app assets such as screenshots, a read-only copy of the app's repository |
 | Profile | Format research, posting schedule and country, analytics, weekly learnings, generated assets |
 | Format | Its chat, hook list, rendering template, call-to-action style, videos and their results |
 
@@ -41,6 +41,7 @@ The platform researches what works in each app's niche, produces code-rendered v
 
 - Each profile has its own private space. Assets, texts, templates and chats are profile-specific.
 - App assets such as screenshots are uploaded once per project and shared by all its profiles.
+- A project can name its app's GitHub repository. The platform keeps a read-only copy that every agent of the project can read, and copy files from.
 - A profile starts with few formats: at most two live formats plus one test format.
 - There is no shared format catalog. To stop profiles converging on the same formats, each profile's format agent can read a list of the formats other profiles in the project are running or have tried.
 - Every chat about a format is profile-specific, not app-specific.
@@ -74,7 +75,7 @@ The owner can also paste links to videos or accounts into any research chat.
 
 1. The owner creates a project on the website and provides the app's details: category, website link, Google Play and App Store links, and anything else as free text.
 2. The intake agent reads the website and store listings, and structures everything into a project profile. The owner can correct it in chat.
-3. The owner uploads app screenshots.
+3. The owner uploads app screenshots and can add the app's GitHub repository, which the agents read to learn what the app does.
 4. The competitor research agent starts in the background. Its findings are shown by category, and the owner can chat with it to deepen or steer the research.
 
 ### 4.2 Set up a profile
@@ -138,6 +139,7 @@ Every Sunday the analytics agent runs for each profile:
 | Visuals | Code first. AI-generated images only when Claude cannot achieve the same result in code |
 | Voiceover | ElevenLabs |
 | App screenshots | Uploaded per project, shared across profiles |
+| App images from the repository | Copied by an agent from the project's repository copy into its own folder |
 | Lip sync | Basic and code-driven: mouth shapes timed to the voiceover. No talking avatars for now |
 | Stock footage | Only from fully free sources |
 | Music | Open, to be researched |

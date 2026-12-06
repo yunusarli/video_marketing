@@ -24,3 +24,4 @@ One record per durable architectural choice. Create new ones with `/adr`, from `
 | [0014](0014-template-workspace-and-versions.md) | Templates live in profile workspaces as versioned folders | accepted |
 | [0015](0015-research-services.md) | Apify for scraping, yt-dlp for downloads, ElevenLabs for transcripts | accepted |
 | [0016](0016-youtube-and-direct-upload.md) | YouTube Shorts as a third platform; local files are uploaded directly | accepted |
+| [0017](0017-repository-checkout.md) | Agents read the app's repository from a read-only checkout | accepted |
