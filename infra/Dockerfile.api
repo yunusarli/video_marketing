@@ -48,5 +48,8 @@ RUN uv sync --project apps/api --frozen --no-dev
 ENV ENVIRONMENT=production \
     STORAGE_DIR=/data/storage \
     WORKSPACES_DIR=/data/workspaces
+# Last, so that a new commit rebuilds only this layer.
+ARG GIT_SHA=dev
+ENV GIT_SHA=$GIT_SHA
 EXPOSE 8000
 CMD ["uv", "run", "--project", "apps/api", "--no-sync", "uvicorn", "vmp.main:app", "--host", "0.0.0.0", "--port", "8000"]

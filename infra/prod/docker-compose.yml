@@ -1,0 +1,62 @@
+# Lives at /opt/vmp/docker-compose.yml on the shared VM (amora-backend-server).
+# deploy.sh renders .env from Secret Manager (VMP_* secrets, prefix stripped) plus
+# /opt/vmp/config.env, and exports API_IMAGE and WEB_IMAGE.
+# PostgreSQL is not here: it is the shared db-server (10.0.0.10), database `vmp`.
+# nginx on the host terminates TLS and forwards the domain to web (127.0.0.1:3020).
+name: vmp
+
+x-backend: &backend
+  image: ${API_IMAGE:?deploy.sh sets API_IMAGE}
+  restart: unless-stopped
+  env_file: .env
+  environment:
+    ENVIRONMENT: production
+    STORAGE_DIR: /data/storage
+    WORKSPACES_DIR: /data/workspaces
+  volumes:
+    - vmp-data:/data
+  logging:
+    driver: json-file
+    options:
+      max-size: "20m"
+      max-file: "3"
+
+services:
+  api:
+    <<: *backend
+    ports:
+      - "127.0.0.1:8020:8000"
+    mem_limit: 1g
+
+  worker:
+    <<: *backend
+    command: ["uv", "run", "--project", "apps/api", "--no-sync", "python", "-m", "vmp.jobs.worker"]
+    # The VM is shared with other production apps: a render may use at most one and a
+    # half of its two cores, and the worker runs one job at a time.
+    cpus: 1.5
+    mem_limit: 3g
+    environment:
+      ENVIRONMENT: production
+      STORAGE_DIR: /data/storage
+      WORKSPACES_DIR: /data/workspaces
+      WORKER_CONCURRENCY: "1"
+      MAX_PARALLEL_RENDERS: "1"
+
+  web:
+    image: ${WEB_IMAGE:?deploy.sh sets WEB_IMAGE}
+    restart: unless-stopped
+    environment:
+      API_URL: http://api:8000
+    ports:
+      - "127.0.0.1:3020:3000"
+    mem_limit: 768m
+    depends_on:
+      - api
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "2"
+
+volumes:
+  vmp-data:

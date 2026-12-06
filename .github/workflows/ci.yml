@@ -1,0 +1,135 @@
+name: CI and deploy
+
+# Checks every push and pull request. On main, the images are built while the checks run,
+# and released only when the checks pass. Releasing is moving the `latest` tags: the VM
+# polls them every 20 seconds and redeploys itself. CI has no SSH access to the server.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+  id-token: write   # Workload Identity Federation: no service-account keys anywhere
+
+env:
+  REGISTRY: us-central1-docker.pkg.dev/lucid-authority-500816-m1/vmp
+  WIF_PROVIDER: projects/547989033509/locations/global/workloadIdentityPools/github/providers/github-oidc-vmp
+  DEPLOYER: vmp-deployer@lucid-authority-500816-m1.iam.gserviceaccount.com
+
+jobs:
+  api:
+    name: API checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: vmp
+          POSTGRES_PASSWORD: vmp
+          POSTGRES_DB: vmp_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U vmp"
+          --health-interval 2s
+          --health-timeout 2s
+          --health-retries 20
+    env:
+      TEST_DATABASE_URL: postgresql+psycopg://vmp:vmp@localhost:5432/vmp_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: apps/api/uv.lock
+      - uses: FedericoCarboni/setup-ffmpeg@v3
+      - run: uv sync --project apps/api --frozen
+      - run: uv run --project apps/api ruff format --check apps/api
+      - run: uv run --project apps/api ruff check apps/api
+      - run: uv run --project apps/api pyright --project apps/api
+      - run: uv run --project apps/api --directory apps/api pytest -n auto
+
+  web:
+    name: Web and video kit checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -r --if-present run lint
+      - run: pnpm -r --if-present run typecheck
+      - run: pnpm -r --if-present run test
+
+  build:
+    name: Build ${{ matrix.image }} image
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      matrix:
+        image: [api, web]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ env.WIF_PROVIDER }}
+          service_account: ${{ env.DEPLOYER }}
+      - uses: google-github-actions/setup-gcloud@v2
+      - run: gcloud auth configure-docker us-central1-docker.pkg.dev --quiet
+      - uses: docker/setup-buildx-action@v3
+      # Layers are cached in the registry, so a commit that leaves the dependencies
+      # alone rebuilds only the last layers.
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: infra/Dockerfile.${{ matrix.image }}
+          push: true
+          tags: ${{ env.REGISTRY }}/${{ matrix.image }}:${{ github.sha }}
+          build-args: GIT_SHA=${{ github.sha }}
+          cache-from: type=registry,ref=${{ env.REGISTRY }}/${{ matrix.image }}:buildcache
+          cache-to: type=registry,ref=${{ env.REGISTRY }}/${{ matrix.image }}:buildcache,mode=max
+
+  release:
+    name: Release
+    needs: [api, web, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: release
+      cancel-in-progress: false
+    steps:
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ env.WIF_PROVIDER }}
+          service_account: ${{ env.DEPLOYER }}
+      - uses: google-github-actions/setup-gcloud@v2
+      # Moving `latest` IS the deploy. Web first: the VM deploys when either tag moves,
+      # and by the time it reads the API tag both point at this commit.
+      - name: Point latest at this commit
+        run: |
+          gcloud artifacts docker tags add "$REGISTRY/web:${{ github.sha }}" "$REGISTRY/web:latest" --quiet
+          gcloud artifacts docker tags add "$REGISTRY/api:${{ github.sha }}" "$REGISTRY/api:latest" --quiet
+      # A moved tag is not a deploy until the server runs it.
+      - name: Server runs this commit
+        if: vars.PROD_URL != ''
+        run: |
+          for i in $(seq 1 60); do
+            api=$(curl -fsS --max-time 10 "${{ vars.PROD_URL }}/api/health" || true)
+            web=$(curl -fsS --max-time 10 "${{ vars.PROD_URL }}/version.txt" || true)
+            if echo "$api" | grep -q '"version":"${{ github.sha }}"' && [ "$web" = "${{ github.sha }}" ]; then
+              echo "live after ~$((i * 5))s"; exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::The server did not pick up ${{ github.sha }} within 5 minutes. API said: $api. Web said: $web. On the VM: journalctl -u vmp-autodeploy -n 50"
+          exit 1

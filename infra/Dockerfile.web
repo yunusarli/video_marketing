@@ -15,6 +15,9 @@ COPY apps/web apps/web
 ARG API_URL=http://api:8000
 ENV API_URL=$API_URL
 RUN pnpm --filter @vmp/web build
+# After the build, so that a new commit does not rebuild the app when the web code is unchanged.
+ARG GIT_SHA=dev
+RUN mkdir -p apps/web/public && echo "$GIT_SHA" > apps/web/public/version.txt
 
 USER node
 EXPOSE 3000
