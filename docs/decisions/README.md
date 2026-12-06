@@ -22,4 +22,4 @@ One record per durable architectural choice. Create new ones with `/adr`, from `
 | [0012](0012-sync-database-and-custom-queue.md) | Synchronous SQLAlchemy and a small custom job queue | accepted |
 | [0013](0013-agent-runner-boundary.md) | Agents sit behind an AgentRunner boundary and return results through tools | accepted |
 | [0014](0014-template-workspace-and-versions.md) | Templates live in profile workspaces as versioned folders | accepted |
-| [0015](0015-research-services.md) | Apify for scraping, yt-dlp for downloads, ElevenLabs for transcripts | proposed |
+| [0015](0015-research-services.md) | Apify for scraping, yt-dlp for downloads, ElevenLabs for transcripts | accepted |
