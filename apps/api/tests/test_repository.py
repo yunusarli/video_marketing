@@ -801,3 +801,67 @@ def test_the_video_agents_hear_nothing_without_a_copy(db, project, profile, fmt,
 
     assert "repository" not in request.system_prompt.lower()
     assert request.cwd is None and request.builtin_tools == []
+
+
+# --- an agent that looks in the wrong place is shown the right one -----------------------
+
+
+def test_the_agent_is_told_what_is_at_the_top_of_the_copy(db, project, services):
+    give_copy(db, project, {"PRODUCT.md": "x", "docs/brief.md": "x", "web/logo.png": "png"})
+
+    request = build_request(db, "intake", Scope(project.id), "hi")
+
+    brief = request.system_prompt.split("The app's repository:")[1]
+    assert "PRODUCT.md, docs/, web/" in brief
+
+
+def test_a_long_top_level_is_cut_short(db, project, services):
+    give_copy(db, project, {f"file{n:03}.md": "x" for n in range(80)})
+
+    request = build_request(db, "intake", Scope(project.id), "hi")
+
+    assert "file000.md" in request.system_prompt
+    assert "file079.md" not in request.system_prompt
+    assert "and 40 more" in request.system_prompt
+
+
+@pytest.mark.parametrize("where", ["..", "../other"])
+def test_a_search_outside_is_pointed_to_the_copy(where, db, project, services):
+    folder = give_copy(db, project)
+    request = build_request(db, "intake", Scope(project.id), "hi")
+    assert request.cwd is not None
+
+    reason = allowed(request, "Glob", pattern="**/*", path=str(request.cwd / where))
+
+    assert reason is not None
+    assert str(folder) in reason
+
+
+def test_a_refusal_names_no_repository_when_there_is_none(db, project, services):
+    request = build_request(db, "intake", Scope(project.id), "hi")
+    assert request.cwd is not None
+
+    reason = allowed(request, "Glob", pattern="**/*", path=str(request.cwd / ".."))
+
+    assert reason is not None
+    assert "repository" not in reason
+
+
+@pytest.mark.parametrize(
+    "source, shown",
+    [
+        ("README.md", ["PRODUCT.md", "docs/", "web/"]),
+        ("docs/README.md", ["brief.md"]),
+        ("docs/missing/deep.md", ["brief.md"]),
+        ("docs", ["brief.md"]),
+    ],
+)
+def test_a_wrong_guess_is_answered_with_what_is_there(source, shown, db, project, services):
+    give_copy(db, project, {"PRODUCT.md": "x", "docs/brief.md": "x", "web/logo.png": "png"})
+    request = build_request(db, "intake", Scope(project.id), "hi")
+
+    is_error, text = await_tool(request, {"source": source, "target": "x.md"})
+
+    assert is_error is True
+    for name in shown:
+        assert name in text

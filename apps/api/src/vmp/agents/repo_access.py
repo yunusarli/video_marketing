@@ -22,6 +22,20 @@ def copy_of(db: Session, project_id: UUID) -> tuple[Path, m.Project] | None:
     return (folder, project) if folder.is_dir() else None
 
 
+LISTED = 40
+
+
+def listing(folder: Path) -> str:
+    """The names in a folder, folders marked with a slash, cut short when there are many."""
+    try:
+        entries = sorted(folder.iterdir(), key=lambda p: p.name)
+    except OSError:
+        return ""
+    names = [p.name + ("/" if p.is_dir() else "") for p in entries]
+    more = len(names) - LISTED
+    return ", ".join(names[:LISTED]) + (f", and {more} more" if more > 0 else "")
+
+
 def _brief(folder: Path, project: m.Project, can_copy: bool) -> str:
     fetched = project.repo_fetched_at.strftime("%Y-%m-%d") if project.repo_fetched_at else "?"
     lines = [
@@ -31,8 +45,10 @@ def _brief(folder: Path, project: m.Project, can_copy: bool) -> str:
         f"  (commit {project.repo_commit[:7]}, fetched {fetched}). It holds the app's own code,",
         "  texts and images: the most reliable source for what the app does, how it words",
         "  things and how it looks.",
-        "- Look into it with Glob, Grep and Read when it helps your task. Read what you need,",
-        "  not everything.",
+        f"- At its top: {listing(folder) or 'nothing'}",
+        "- Look into it with Glob, Grep and Read when it helps your task, always with a path",
+        f"  inside that folder: Glob with path {folder} lists it, Read takes a file's full",
+        "  path. Other folders are closed to you. Read what you need, not everything.",
         "- You cannot change anything in it.",
     ]
     if can_copy:
@@ -60,7 +76,16 @@ def copy_tool(repo: Path, own: Path) -> ToolSpec:
         if not _within(source, repo):
             raise ToolError(f"{source_arg} is not inside the repository copy")
         if not source.is_file():
-            raise ToolError(f"There is no file at {source_arg} in the repository copy")
+            near = source
+            while not near.is_dir():
+                near = near.parent
+            where = near.relative_to(repo.resolve()).as_posix()
+            where = "its top folder" if where == "." else f"{where}/"
+            kind = "it is a folder" if source.is_dir() else "check the path"
+            raise ToolError(
+                f"There is no file at {source_arg} in the repository copy: {kind}. "
+                f"In {where}: {listing(near) or 'nothing'}"
+            )
         target = (own / target_arg).resolve()
         if not _within(target, own) or target == own.resolve() or _within(target, repo):
             raise ToolError(f"{target_arg} is not inside your own folder")

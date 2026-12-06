@@ -146,7 +146,10 @@ def check_tool_path(
         )
     if _inside(resolved, roots):
         return None
-    return f"{tool} is only allowed inside this agent's workspace folder, not at {raw}"
+    reason = f"{tool} is only allowed inside this agent's workspace folder, not at {raw}"
+    if read_only and tool in READ_TOOLS:
+        reason += f". The app's repository copy is at {read_only[0]}: give a path inside it."
+    return reason
 
 
 class NotConfiguredRunner:
