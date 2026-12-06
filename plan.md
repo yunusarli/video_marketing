@@ -99,7 +99,7 @@ For every scheduled post, the video agent runs this pipeline:
 1. **Pick** a hook and an idea, avoiding recent repeats and favoring what the analytics say works.
 2. **Write** the script, the on-screen text, the caption and the hashtags.
 3. **Voice** the script with ElevenLabs, keeping the word timings for captions and lip sync.
-4. **Gather assets:** app screenshots, visuals drawn in code, and only when needed, AI-generated images or free stock footage.
+4. **Gather assets:** app screenshots, visuals drawn in code, and only when needed, AI-generated images.
 5. **Vary** the template with small code changes, within limits.
 6. **Render** with Remotion and encode with FFmpeg.
 7. **Review** the result automatically. Problems go back to the video agent, which fixes or regenerates (section 5.3).
