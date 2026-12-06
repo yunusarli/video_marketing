@@ -178,3 +178,50 @@ def test_a_job_cut_off_by_a_restart_is_picked_up_again_within_minutes(db):
 
     db.expire_all()
     assert db.get(m.Job, job.id).status == "queued"
+
+
+# --- gaps found by sampling mutations ----------------------------------------------------
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "tool, args",
+    [
+        ("get_metrics", {"week_start": "2026-11-30"}),
+        ("save_weekly_report", {"week_start": "2026-11-30", "summary": "A good week."}),
+    ],
+)
+async def test_the_analytics_agent_is_told_when_its_profile_is_gone(
+    db, project, profile, services, tool, args
+):
+    request = build_request(db, "analytics", Scope(project.id, profile.id), "hi")
+    db.delete(profile)
+    db.commit()
+
+    is_error, text = await run_tool(request, tool, args)
+
+    assert is_error is True
+    assert text == "The profile no longer exists"
+    assert db.query(m.WeeklyReport).count() == 0
+
+
+def test_changing_one_field_of_a_format_leaves_the_others(client, db, fmt):
+    before = (fmt.name, fmt.cta_style, fmt.is_test, dict(fmt.definition))
+
+    response = client.patch(f"/api/formats/{fmt.id}", json={"description": "Sharper."})
+
+    assert response.status_code == 200
+    db.expire_all()
+    assert fmt.description == "Sharper."
+    assert (fmt.name, fmt.cta_style, fmt.is_test, dict(fmt.definition)) == before
+
+
+def test_an_empty_value_does_not_wipe_a_format_field(client, db, fmt):
+    name = fmt.name
+
+    response = client.patch(f"/api/formats/{fmt.id}", json={"name": None, "definition": None})
+
+    assert response.status_code == 200
+    db.expire_all()
+    assert fmt.name == name
+    assert fmt.definition is not None
