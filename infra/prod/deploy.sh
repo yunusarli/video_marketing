@@ -17,8 +17,7 @@ for s in DATABASE_URL SESSION_SECRET OWNER_PASSWORD CLAUDE_CODE_OAUTH_TOKEN \
     "$(gcloud secrets versions access latest --secret="VMP_$s" | tr -d '\015')" >> .env.new
 done
 # Optional: rendered empty when the secret does not exist yet.
-for s in SENDGRID_API_KEY APIFY_API_TOKEN GEMINI_API_KEY ANTHROPIC_API_KEY \
-         ELEVENLABS_VOICE_ID; do
+for s in SENDGRID_API_KEY APIFY_API_TOKEN GEMINI_API_KEY ELEVENLABS_VOICE_ID; do
   printf '%s=%s\n' "$s" \
     "$(gcloud secrets versions access latest --secret="VMP_$s" 2>/dev/null | tr -d '\015' || true)" \
     >> .env.new

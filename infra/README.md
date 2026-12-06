@@ -1,63 +1,85 @@
 # Deployment
 
-One Linux VM on GCP runs everything except PostgreSQL, which is the existing database.
+Production runs on the shared VM `amora-backend-server` in GCP project `lucid-authority-500816-m1`, next to the other apps there. PostgreSQL is the shared `db-server` (10.0.0.10, private address), database `vmp`, role `vmp`.
 
-| Container | Image | Does |
-| --- | --- | --- |
-| `migrate` | `Dockerfile.api` | Applies database migrations, then exits |
-| `api` | `Dockerfile.api` | The FastAPI app on port 8000 (internal) |
-| `worker` | `Dockerfile.api` | The job worker: scheduler tick, production, publishing, weekly loop |
-| `web` | `Dockerfile.web` | The dashboard on port 3000 (internal); forwards `/api` to `api` |
-| `caddy` | `caddy:2` | HTTPS on ports 80 and 443 for `DOMAIN`, in front of `web` |
-
-The API image holds Python, Node, ffmpeg, the libraries Chrome needs and the downloaded Chrome Headless Shell, because rendering and the agents run inside the API and worker containers.
-
-## First deployment
-
-1. Create the VM (Debian or Ubuntu, 4 vCPU and 16 GB is comfortable for two parallel renders) and install Docker with the compose plugin.
-2. Point the domain's A record at the VM. Open ports 80 and 443.
-3. Clone the repository and create `.env` from `.env.example`. Set at least:
-   - `OWNER_EMAIL`, `OWNER_PASSWORD`, `SESSION_SECRET`
-   - `DATABASE_URL` for the existing PostgreSQL, in the form `postgresql+psycopg://user:password@host:5432/dbname`
-   - `CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`) or `ANTHROPIC_API_KEY`
-   - `UPLOAD_POST_API_KEY`, `ELEVENLABS_API_KEY`, and `APIFY_API_TOKEN` if scraping is used
-   - `DOMAIN`
-4. Start it:
-
-   ```sh
-   docker compose -f infra/docker-compose.yml --env-file .env up -d --build
-   ```
-
-5. Open `https://<DOMAIN>` and log in.
-
-## Files
-
-By default, uploaded screenshots and finished videos are kept in the `vmp-data` volume and served by the API through signed links under `https://<DOMAIN>/api/files/...`. Videos kept this way are uploaded to upload-post as files; a video in a bucket is handed over as a signed link.
-
-To keep them in a bucket instead, set `STORAGE_BACKEND=gcs` and `GCS_BUCKET=<name>`. The VM's service account needs **Storage Object Admin** on the bucket and **Service Account Token Creator** on itself, which is what lets it sign download links without a key file.
-
-Profile workspaces (templates, their versions, each video's working folder) always live in the `vmp-data` volume under `/data/workspaces`. Back this volume up: template versions are not stored anywhere else.
-
-## Updating
-
-```sh
-git pull
-docker compose -f infra/docker-compose.yml --env-file .env up -d --build
+```
+<domain> ──443──> nginx on the VM (Let's Encrypt)
+                    └── 127.0.0.1:3020  web     (Next.js; forwards /api to api)
+                          127.0.0.1:8020  api     (FastAPI)
+                                          worker  (jobs: one at a time, at most 1.5 cores)
+                    volume vmp-data: screenshots, videos, profile workspaces
+                    └──5432──> db-server, database vmp (SSL only, from the private subnet)
 ```
 
-`migrate` runs first on every start, so a new migration is applied before the API and the worker come up.
+Everything of this app on the VM lives in `/opt/vmp`, the nginx site `vmp`, the units `vmp-autodeploy.*` and the Docker project `vmp`. Nothing else on the VM belongs to it.
+
+## How a deploy happens
+
+1. Push to `main`.
+2. GitHub Actions (`.github/workflows/ci.yml`) runs the API checks and the web checks, and builds both images at the same time. Image layers are cached in the registry.
+3. When the checks pass, the `release` job points `api:latest` and `web:latest` at the commit.
+4. `vmp-autodeploy.timer` on the VM polls those tags every 20 seconds. When one moves it runs `/opt/vmp/deploy.sh`: render `.env` from Secret Manager, pull, migrate once, `compose up -d`, wait for health.
+5. With the repository variable `PROD_URL` set, the release job waits until `/api/health` and `/version.txt` report the commit.
+
+CI has no SSH access to the VM. It authenticates to Google with Workload Identity Federation (provider `github-oidc-vmp`, service account `vmp-deployer`, locked to this repository); there are no keys in GitHub.
+
+A job that a restart cuts off is picked up again within five minutes and counts as one attempt.
+
+## Secrets and settings
+
+Secrets are in Secret Manager with the prefix `VMP_`; `deploy.sh` strips the prefix and writes `/opt/vmp/.env` (root only) on every deploy.
+
+| Secret | From |
+| --- | --- |
+| `VMP_DATABASE_URL`, `VMP_SESSION_SECRET`, `VMP_OWNER_PASSWORD` | generated at setup |
+| `VMP_CLAUDE_CODE_OAUTH_TOKEN`, `VMP_UPLOAD_POST_API_KEY`, `VMP_ELEVENLABS_API_KEY`, `VMP_SENDGRID_API_KEY`, `VMP_GEMINI_API_KEY` | copied from the development `.env` |
+| `VMP_APIFY_API_TOKEN`, `VMP_ELEVENLABS_VOICE_ID` | optional; empty until created |
+
+Read the owner password: `gcloud secrets versions access latest --secret=VMP_OWNER_PASSWORD`.
+
+Change a secret: `echo -n <value> | gcloud secrets versions add VMP_<NAME> --data-file=-`, then run `sudo /opt/vmp/deploy.sh` on the VM or push a commit. A new secret also needs `roles/secretmanager.secretAccessor` for the VM's service account (access is per secret) and a line in `deploy.sh`.
+
+Settings that are not secret (`OWNER_EMAIL`, `PUBLIC_BASE_URL`, `WEB_ORIGIN`) are in `/opt/vmp/config.env`, written by `provision.sh`.
+
+## The scripts on the VM are copies
+
+`deploy.sh`, `autodeploy.sh` and `docker-compose.yml` in `/opt/vmp` are copied by `infra/prod/provision.sh` and are **not** updated by a push. After changing them, copy the files from `infra/prod/` to the VM and run `sudo ./provision.sh <domain> <owner-email>` again; it is safe to repeat. Copy files with LF line endings: a CRLF shebang does not run on Linux.
+
+SSH is through IAP only: `gcloud compute ssh amora-backend-server --zone us-central1-c --tunnel-through-iap`.
+
+## The domain
+
+1. Point an A record for the domain at `35.209.146.50`.
+2. On the VM: `sudo ./provision.sh <domain> <owner-email>`, then `sudo certbot --nginx -d <domain>`, then `sudo /opt/vmp/deploy.sh`.
+3. In GitHub, set the repository variable `PROD_URL` to `https://<domain>`.
 
 ## Looking at it
 
 ```sh
-docker compose -f infra/docker-compose.yml logs -f worker
-docker compose -f infra/docker-compose.yml ps
+sudo journalctl -u vmp-autodeploy -n 50      # what the last deploys did
+cd /opt/vmp && sudo docker compose ps
+cd /opt/vmp && sudo docker compose logs -f worker
+curl -s localhost:8020/api/health            # includes the running commit
 ```
 
-`GET /api/health` reports which services are configured. Problems that need the owner (a failed slot, an account that must be reconnected, a missing Claude login) appear as notifications in the dashboard.
+Problems that need the owner (a skipped slot, an account to reconnect, a Claude login that stopped working, a format waiting for approval) appear in the dashboard and are mailed to the owner through SendGrid.
 
-## What was verified
+## Rolling back
 
-- The whole compose file was run on a development machine with `DOMAIN=localhost`, a scratch database and no service keys: migrations applied, the API, worker, web app and Caddy came up, login and pages worked over HTTPS, an uploaded screenshot was served through its signed link, and the chat stream arrived uncompressed.
-- A video renders inside the API image.
-- Not run yet: Caddy obtaining a certificate for a real domain, and the bucket storage against a real bucket.
+Point `latest` at an earlier commit's images; the VM follows within 20 seconds:
+
+```sh
+R=us-central1-docker.pkg.dev/lucid-authority-500816-m1/vmp
+gcloud artifacts docker tags add $R/web:<sha> $R/web:latest
+gcloud artifacts docker tags add $R/api:<sha> $R/api:latest
+```
+
+Migrations are not rolled back by this; a release whose migration removes something needs its own plan.
+
+## Backups
+
+The database is covered by the daily disk snapshots of `db-server`. The `vmp-data` volume on the VM holds the template versions and finished videos and has no backup of its own yet.
+
+## A machine of its own
+
+`infra/docker-compose.yml` with `infra/Caddyfile` runs the whole app on a VM that has nothing else on it (Caddy obtains the certificate). It was run locally with `DOMAIN=localhost`; production does not use it.
