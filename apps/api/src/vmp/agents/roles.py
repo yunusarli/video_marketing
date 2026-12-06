@@ -66,10 +66,28 @@ def project_brief(db: Session, project_id: UUID) -> str:
             lines.append(f"{label}: {value}")
     if project.profile:
         lines.append("Structured profile:\n" + json.dumps(project.profile, indent=2))
+    lines.append(_uploaded_files(db, project_id))
+    return "\n".join(lines)
+
+
+def _uploaded_files(db: Session, project_id: UUID) -> str:
+    from vmp.video import workspace as ws
+
+    assets = ws.project_assets(db, project_id)
+    if not assets:
+        return "Files the owner uploaded: No files uploaded yet."
+    lines = ["Files the owner uploaded:"]
+    for asset in assets:
+        note = f": {asset.caption}" if asset.caption else ""
+        lines.append(f"- {ws.asset_file_name(asset)} ({asset.kind}){note}")
     return "\n".join(lines)
 
 
 def _intake(db: Session, scope: Scope) -> RoleSetup:
+    from vmp.storage import get_storage
+    from vmp.video import workspace as ws
+
+    folder = ws.sync_project_assets(db, scope.project_id, get_storage())
     prompt = f"""You are the intake agent. You turn what the owner tells you about their app,
 plus its website and store listings, into a structured project profile that the other agents
 rely on.
@@ -81,11 +99,15 @@ What to do:
    corrects or adds something; send the complete profile each time.
 3. Tell the owner in a few lines what you saved and ask about anything important that is
    still missing (target audience, main selling points, tone).
+4. The screenshots and the logo the owner uploads on the project page are in your working
+   folder, listed below under "Files the owner uploaded". Look at them with Read, and use
+   what they show (screens, features, colors, wording) in the profile. The list is current
+   each time the owner writes; when it is empty, nothing has been uploaded yet.
 
 The project so far:
 {project_brief(db, scope.project_id)}
 """
-    return RoleSetup(prompt, WEB, tools.intake_tools(scope))
+    return RoleSetup(prompt, [*WEB, "Read", "Glob"], tools.intake_tools(scope), cwd=folder)
 
 
 RESEARCH_METHOD = """

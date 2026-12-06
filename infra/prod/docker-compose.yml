@@ -13,6 +13,8 @@ x-backend: &backend
     ENVIRONMENT: production
     STORAGE_DIR: /data/storage
     WORKSPACES_DIR: /data/workspaces
+    # Agent conversations are kept on the volume, so a chat continues after a deploy.
+    CLAUDE_CONFIG_DIR: /data/claude
   volumes:
     - vmp-data:/data
   logging:
@@ -39,6 +41,8 @@ services:
       ENVIRONMENT: production
       STORAGE_DIR: /data/storage
       WORKSPACES_DIR: /data/workspaces
+      # Agent conversations are kept on the volume, so a chat continues after a deploy.
+      CLAUDE_CONFIG_DIR: /data/claude
       WORKER_CONCURRENCY: "1"
       MAX_PARALLEL_RENDERS: "1"
 

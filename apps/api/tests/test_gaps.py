@@ -225,3 +225,75 @@ def test_an_empty_value_does_not_wipe_a_format_field(client, db, fmt):
     db.expire_all()
     assert fmt.name == name
     assert fmt.definition is not None
+
+
+# --- the agents see what the owner uploaded ---------------------------------------------
+
+
+def _upload(db, project, filename, data, kind="screenshot", caption=""):
+    import uuid
+
+    from vmp.storage import get_storage
+
+    asset = m.ProjectAsset(
+        project_id=project.id,
+        kind=kind,
+        filename=filename,
+        storage_key=f"projects/{project.id}/assets/{uuid.uuid4()}.png",
+        content_type="image/png",
+        size=len(data),
+        caption=caption,
+    )
+    get_storage().save(asset.storage_key, data, "image/png")
+    db.add(asset)
+    db.commit()
+    return asset
+
+
+def test_the_intake_agent_can_open_the_uploaded_assets(db, project):
+    _upload(db, project, "home screen.png", b"first", caption="The home screen")
+    _upload(db, project, "logo.png", b"second", kind="logo")
+
+    request = build_request(db, "intake", Scope(project.id), "I uploaded them")
+
+    assert {"Read", "Glob"} <= set(request.builtin_tools)
+    assert request.cwd is not None and request.cwd in request.allowed_roots
+    files = {p.name: p.read_bytes() for p in request.cwd.iterdir()}
+    assert sorted(files.values()) == [b"first", b"second"]
+    for name in files:
+        assert name in request.system_prompt
+    assert "The home screen" in request.system_prompt
+    assert "logo" in request.system_prompt
+
+
+def test_two_uploads_with_the_same_name_are_both_there(db, project):
+    _upload(db, project, "shot.png", b"one")
+    _upload(db, project, "shot.png", b"two")
+
+    request = build_request(db, "intake", Scope(project.id), "hi")
+
+    assert request.cwd is not None
+    assert sorted(p.read_bytes() for p in request.cwd.iterdir()) == [b"one", b"two"]
+
+
+def test_a_deleted_asset_leaves_the_agents_folder(db, project):
+    asset = _upload(db, project, "old.png", b"old")
+    first = build_request(db, "intake", Scope(project.id), "hi")
+    assert first.cwd is not None and len(list(first.cwd.iterdir())) == 1
+
+    db.delete(asset)
+    db.commit()
+    request = build_request(db, "intake", Scope(project.id), "hi")
+
+    assert request.cwd is not None and list(request.cwd.iterdir()) == []
+    assert "old.png" not in request.system_prompt
+    assert "No files uploaded yet" in request.system_prompt
+
+
+def test_the_other_agents_know_what_was_uploaded(db, project):
+    _upload(db, project, "pricing.png", b"x", caption="Pricing page")
+
+    request = build_request(db, "competitor", Scope(project.id), "hi")
+
+    assert "pricing.png" in request.system_prompt
+    assert "Pricing page" in request.system_prompt

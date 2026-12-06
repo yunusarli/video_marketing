@@ -12,6 +12,8 @@ x-backend: &backend
     ENVIRONMENT: production
     STORAGE_DIR: /data/storage
     WORKSPACES_DIR: /data/workspaces
+    # Agent conversations are kept on the volume, so a chat continues after a deploy.
+    CLAUDE_CONFIG_DIR: /data/claude
     PUBLIC_BASE_URL: https://${DOMAIN}
     WEB_ORIGIN: https://${DOMAIN}
   volumes:
@@ -37,6 +39,8 @@ services:
       ENVIRONMENT: production
       STORAGE_DIR: /data/storage
       WORKSPACES_DIR: /data/workspaces
+      # Agent conversations are kept on the volume, so a chat continues after a deploy.
+      CLAUDE_CONFIG_DIR: /data/claude
       PUBLIC_BASE_URL: https://${DOMAIN}
       WEB_ORIGIN: https://${DOMAIN}
       WORKER_CONCURRENCY: "3"

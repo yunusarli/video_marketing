@@ -7,8 +7,10 @@
 """
 
 import hashlib
+import re
 import shutil
 from pathlib import Path
+from typing import Any
 from uuid import UUID
 
 from sqlalchemy import func, select
@@ -34,6 +36,46 @@ def project_dir(project_id: UUID) -> Path:
 
 def project_research_dir(project_id: UUID) -> Path:
     return project_dir(project_id) / "research"
+
+
+def project_assets_dir(project_id: UUID) -> Path:
+    return project_dir(project_id) / "assets"
+
+
+def asset_file_name(asset: m.ProjectAsset) -> str:
+    """The name an uploaded file has in the agents' folder: unique, and safe on any disk."""
+    name = re.sub(r"[^A-Za-z0-9._-]+", "-", asset.filename).strip("-.") or "file"
+    return f"{asset.id.hex[:8]}-{name[-80:]}"
+
+
+def project_assets(db: Session, project_id: UUID) -> list[m.ProjectAsset]:
+    return list(
+        db.scalars(
+            select(m.ProjectAsset)
+            .where(m.ProjectAsset.project_id == project_id)
+            .order_by(m.ProjectAsset.created_at)
+        )
+    )
+
+
+def sync_project_assets(db: Session, project_id: UUID, storage: Any) -> Path:
+    """Put the project's uploaded files into its assets folder, and nothing else there."""
+    folder = project_assets_dir(project_id)
+    folder.mkdir(parents=True, exist_ok=True)
+    wanted: set[str] = set()
+    for asset in project_assets(db, project_id):
+        name = asset_file_name(asset)
+        target = folder / name
+        if not target.is_file() or target.stat().st_size != asset.size:
+            try:
+                target.write_bytes(storage.read(asset.storage_key))
+            except Exception:  # a file missing from storage must not stop the chat
+                continue
+        wanted.add(name)
+    for path in folder.iterdir():
+        if path.is_file() and path.name not in wanted:
+            path.unlink()
+    return folder
 
 
 def profile_dir(project_id: UUID, profile_id: UUID) -> Path:
