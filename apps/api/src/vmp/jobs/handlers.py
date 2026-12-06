@@ -271,6 +271,26 @@ async def build_format(payload: dict[str, Any]) -> None:
     await build.build_format(UUID(payload["format_id"]), get_services())
 
 
+@handler("send_notification_email")
+def send_notification_email(payload: dict[str, Any]) -> None:
+    """Mail one notice to the owner. A failure is retried by the queue."""
+    from vmp.notifications import email_content
+    from vmp.services import get_services
+    from vmp.settings import get_settings
+
+    settings = get_settings()
+    email = get_services().email
+    if email is None or not email.configured:
+        return
+    with session_scope() as db:
+        notification = db.get(m.Notification, payload["notification_id"])
+        if notification is None:
+            return
+        subject = notification.title
+        text, html = email_content(notification, settings.web_origin)
+    email.send(settings.notify_email or settings.owner_email, subject, text, html)
+
+
 @handler("check_claude")
 async def check_claude(payload: dict[str, Any]) -> None:
     """Ask Claude for one word, to learn whether the configured login still works."""

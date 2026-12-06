@@ -32,6 +32,7 @@ def create_app() -> FastAPI:
     def health():
         return {
             "status": "ok",
+            "version": get_settings().git_sha,
             "claude": settings.claude_configured,
             "elevenlabs": bool(settings.elevenlabs_api_key),
             "upload_post": bool(settings.upload_post_api_key),

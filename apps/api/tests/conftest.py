@@ -11,6 +11,10 @@ from sqlalchemy.orm import Session
 TEST_DB_URL = os.environ.get(
     "TEST_DATABASE_URL", "postgresql+psycopg://vmp:vmp@localhost:54329/vmp_test"
 )
+# With pytest-xdist every worker process gets a database of its own.
+_worker = os.environ.get("PYTEST_XDIST_WORKER", "")
+if _worker:
+    TEST_DB_URL = f"{TEST_DB_URL}_{_worker}"
 
 # Settings are read from the environment once, so set them before any vmp import.
 os.environ["DATABASE_URL"] = TEST_DB_URL
@@ -23,6 +27,8 @@ for key in (
     "UPLOAD_POST_API_KEY",
     "ELEVENLABS_API_KEY",
     "APIFY_API_TOKEN",
+    "SENDGRID_API_KEY",
+    "NOTIFY_EMAIL",
     "ANTHROPIC_API_KEY",
     "CLAUDE_CODE_OAUTH_TOKEN",
     "CLAUDE_MODEL",
@@ -180,7 +186,14 @@ def fmt(db, project, profile):
 @pytest.fixture
 def services(settings):
     """Fakes for every external boundary, installed for the duration of the test."""
-    from tests.fakes import FakeAgentRunner, FakeRenderer, FakeScraper, FakeTTS, FakeUploadPost
+    from tests.fakes import (
+        FakeAgentRunner,
+        FakeEmail,
+        FakeRenderer,
+        FakeScraper,
+        FakeTTS,
+        FakeUploadPost,
+    )
     from vmp.services import Services, set_services
     from vmp.storage import LocalStorage
 
@@ -191,6 +204,7 @@ def services(settings):
         renderer=FakeRenderer(),
         storage=LocalStorage(settings.storage_dir, settings.public_base_url),
         scraper=FakeScraper(),
+        email=FakeEmail(),
     )
     set_services(fakes)
     yield fakes

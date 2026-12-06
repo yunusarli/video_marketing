@@ -60,7 +60,7 @@ typecheck:
 
 # Run tests. Pass a path or pytest arguments to run a subset of the API tests.
 test *args:
-    uv run --project {{api}} --directory {{api}} pytest {{args}}
+    uv run --project {{api}} --directory {{api}} pytest -n auto {{args}}
     pnpm -r --if-present run test
 
 # Run only the API tests

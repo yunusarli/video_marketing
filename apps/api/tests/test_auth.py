@@ -41,3 +41,8 @@ def test_logout_ends_the_session(client):
 def test_a_forged_cookie_is_refused(anon_client):
     anon_client.cookies.set("vmp_session", "not-a-token")
     assert anon_client.get("/api/auth/me").status_code == 401
+
+
+def test_health_reports_the_running_version(anon_client, settings, monkeypatch):
+    monkeypatch.setattr(settings, "git_sha", "abc123")
+    assert anon_client.get("/api/health").json()["version"] == "abc123"

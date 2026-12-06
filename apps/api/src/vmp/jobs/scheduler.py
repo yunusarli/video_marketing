@@ -14,7 +14,9 @@ TICK_MINUTES = 5
 WEEKLY_LOOP_HOUR = 6  # local time on Sunday
 METRICS_EVERY_HOURS = 6
 # A job still marked running after this long lost its worker. Longer than any real job.
-STALE_AFTER = timedelta(hours=4)
+# A running job refreshes its lock every minute, so one that has been silent this long
+# belongs to a worker that died or was restarted.
+STALE_AFTER = timedelta(minutes=5)
 
 COUNTRY_TIMEZONES = {
     "US": "America/New_York",

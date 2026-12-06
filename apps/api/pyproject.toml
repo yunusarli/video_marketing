@@ -25,6 +25,7 @@ dev = [
     "anyio>=4.6",
     "ruff>=0.8",
     "pyright>=1.1.390",
+    "pytest-xdist>=3.8.0",
 ]
 
 [build-system]

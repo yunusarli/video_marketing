@@ -268,6 +268,23 @@ class FakeUploadPost:
         self.cancelled.append(job_id)
 
 
+class FakeEmail:
+    """Off unless a test switches it on, so tests about other things see no mail jobs."""
+
+    def __init__(self) -> None:
+        self.configured = False
+        self.sent: list[dict[str, str]] = []
+        self.fail_times = 0
+
+    def send(self, to: str, subject: str, text: str, html: str) -> None:
+        if self.fail_times > 0:
+            self.fail_times -= 1
+            from vmp.clients.email import EmailError
+
+            raise EmailError("SendGrid is down")
+        self.sent.append({"to": to, "subject": subject, "text": text, "html": html})
+
+
 class FakeScraper:
     def __init__(self) -> None:
         self.configured = True

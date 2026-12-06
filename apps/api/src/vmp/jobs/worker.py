@@ -96,7 +96,9 @@ def run_forever(concurrency: int = 3, poll_seconds: float = 2.0) -> None:
                 stop.wait(poll_seconds)
 
     with get_sessionmaker()() as db:
-        queue.requeue_stale(db)
+        from vmp.jobs.scheduler import STALE_AFTER
+
+        queue.requeue_stale(db, STALE_AFTER)
     threads = [threading.Thread(target=loop, args=(i,), daemon=True) for i in range(concurrency)]
     for thread in threads:
         thread.start()

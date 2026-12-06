@@ -17,6 +17,7 @@ class Services:
     renderer: Renderer
     storage: Storage
     scraper: Any = None  # ScraperClient
+    email: Any = None  # EmailClient
 
 
 _services: Services | None = None
@@ -26,6 +27,7 @@ def get_services() -> Services:
     global _services
     if _services is None:
         from vmp.clients.elevenlabs import ElevenLabsClient
+        from vmp.clients.email import EmailClient
         from vmp.clients.scraper import ScraperClient
         from vmp.clients.uploadpost import UploadPostClient
 
@@ -37,6 +39,9 @@ def get_services() -> Services:
             renderer=get_renderer(),
             storage=get_storage(),
             scraper=ScraperClient(settings.apify_api_token),
+            email=EmailClient(
+                settings.sendgrid_api_key, settings.email_from, settings.email_from_name
+            ),
         )
     return _services
 

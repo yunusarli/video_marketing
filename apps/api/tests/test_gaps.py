@@ -161,3 +161,20 @@ async def test_a_review_that_was_never_submitted_says_why(
     services.runner.on("reviewer", script)
     with pytest.raises(ReviewUnavailable, match=expected):
         await review_video(video.id, tmp_path, out, 3.8, services)
+
+
+def test_a_job_cut_off_by_a_restart_is_picked_up_again_within_minutes(db):
+    from datetime import timedelta
+
+    from vmp.jobs import queue, scheduler
+
+    queue.enqueue(db, "produce_slot", {})
+    db.commit()
+    job = queue.claim(db, "worker-before-the-restart")
+    job.locked_at = m.now() - timedelta(minutes=6)  # its heartbeat stopped six minutes ago
+    db.commit()
+
+    scheduler.tick(db)
+
+    db.expire_all()
+    assert db.get(m.Job, job.id).status == "queued"

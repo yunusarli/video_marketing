@@ -55,6 +55,14 @@ class Settings(BaseSettings):
     worker_concurrency: int = 3
     # A slot whose video is not ready this long after its time is dropped, not posted late.
     slot_late_minutes: int = 120
+    # The commit this build was made from; set by the image build.
+    git_sha: str = ""
+    # Email notices through SendGrid. Without a key no mail is sent.
+    sendgrid_api_key: str = ""
+    email_from: str = "developer@bluefluxly.com"
+    email_from_name: str = "Video Marketing"
+    # Where notices are mailed. Empty means the owner's login address.
+    notify_email: str = ""
     # Who can see a YouTube post: public, unlisted or private.
     youtube_privacy: str = "public"
     sample_videos_per_format: int = 2
