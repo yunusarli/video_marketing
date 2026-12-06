@@ -4,6 +4,7 @@ import asyncio
 import inspect
 import logging
 import os
+import signal
 import socket
 import threading
 import time
@@ -79,6 +80,19 @@ async def _await(awaitable: Any) -> Any:
     return await awaitable
 
 
+def hand_back(name: str) -> int:
+    """Give this process's running jobs back to the queue. Returns how many."""
+    with get_sessionmaker()() as db:
+        released = queue.release(db, name)
+    if released:
+        log.info("stopping: handed %s running job(s) back to the queue", released)
+    return released
+
+
+def _interrupt(signum: int, frame: Any) -> None:
+    raise KeyboardInterrupt
+
+
 def run_forever(concurrency: int = 3, poll_seconds: float = 2.0) -> None:
     """Run jobs on several threads until the process is stopped."""
     stop = threading.Event()
@@ -102,11 +116,14 @@ def run_forever(concurrency: int = 3, poll_seconds: float = 2.0) -> None:
     threads = [threading.Thread(target=loop, args=(i,), daemon=True) for i in range(concurrency)]
     for thread in threads:
         thread.start()
+    # A deploy stops the container with SIGTERM: treat it like Ctrl-C.
+    signal.signal(signal.SIGTERM, _interrupt)
     try:
         while True:
             time.sleep(1)
     except KeyboardInterrupt:
         stop.set()
+        hand_back(name)
 
 
 if __name__ == "__main__":

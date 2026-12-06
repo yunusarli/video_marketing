@@ -268,6 +268,7 @@ first so you do not repeat one. Retire a hook that the owner dislikes or that pe
 
 def _video(db: Session, scope: Scope) -> RoleSetup:
     from vmp.video import agents as video_agents
+    from vmp.video import status as video_status
     from vmp.video import workspace as ws
 
     fmt = db.get(m.Format, scope.format_id) if scope.format_id else None
@@ -291,13 +292,30 @@ How to work:
   telling the owner it is done.
 - When the template is in a good state, call `save_template_version` with a short note. Only
   saved versions are used for videos.
-- `produce_sample` makes one full video with the saved template, for the owner to watch.
+- `produce_sample` makes one full video with the saved template, for the owner to watch. It
+  takes about ten minutes and runs in the background: one sample at a time.
+- You can see everything about this format's videos. `list_videos` says where each one is right
+  now (waiting, which step, finished, failed) with its error and review. `get_video` gives one
+  video's script and review, and frames of the rendered video for you to look at with Read.
+  When the owner asks how a video or a sample is doing, call `list_videos` and answer from it;
+  never guess and never say you cannot check.
+- When a sample failed, find out why before anything else: `get_video`, read the review's
+  problems, look at the frames. If the cause is the template, fix the template, check with
+  `render_preview`, save it and order a new sample. If the cause is outside the template (a
+  service error, an interrupted job), say so plainly and order the sample again.
+- A review that fails on what the video shows (wrong numbers, a clock that runs backwards, a
+  missing scene) usually means the template shows fixed content instead of following the
+  script's props. Make the template draw from the props.
+- `list_template_versions` and `restore_template_version` take the template back to an earlier
+  saved version when a change made things worse.
 - Keep the template general: it must work for every script of this format, short or long, with
   or without screenshots.
 
 {project_brief(db, scope.project_id)}
 
 {video_agents.format_brief(fmt)}
+
+{video_status.brief(db, fmt)}
 """
     return RoleSetup(
         prompt,

@@ -3,7 +3,7 @@
 from datetime import datetime, timedelta
 from typing import Any
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -109,6 +109,26 @@ def requeue_stale(db: Session, older_than: timedelta = timedelta(hours=2)) -> in
         update(m.Job)
         .where(m.Job.status == "running", m.Job.locked_at < m.now() - older_than)
         .values(status="queued", locked_at=None)
+    )
+    db.commit()
+    return int(getattr(result, "rowcount", 0) or 0)
+
+
+def release(db: Session, worker_prefix: str) -> int:
+    """Put back the jobs a stopping worker process was running. The cut-off run does not
+    count as an attempt, and the job is due at once."""
+    result = db.execute(
+        update(m.Job)
+        .where(
+            m.Job.status == "running",
+            m.Job.locked_by.startswith(worker_prefix + "-", autoescape=True),
+        )
+        .values(
+            status="queued",
+            locked_at=None,
+            run_at=m.now(),
+            attempts=func.greatest(m.Job.attempts - 1, 0),
+        )
     )
     db.commit()
     return int(getattr(result, "rowcount", 0) or 0)

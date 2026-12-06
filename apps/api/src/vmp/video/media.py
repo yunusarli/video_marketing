@@ -92,9 +92,15 @@ def technical_problems(info: MediaInfo, voiceover_seconds: float | None = None) 
     return problems
 
 
-def extract_frames(path: Path, out_dir: Path, count: int = 6, width: int = 540) -> list[Path]:
-    """Save `count` frames spread evenly over the video. Returns the files with their times
-    encoded in the name (`frame-03-at-4.2s.jpg`)."""
+def extract_frames(
+    path: Path,
+    out_dir: Path,
+    count: int = 6,
+    width: int = 540,
+    at_seconds: list[float] | None = None,
+) -> list[Path]:
+    """Save `count` frames spread evenly over the video, or one at each of `at_seconds`.
+    Returns the files with their times encoded in the name (`frame-03-at-4.2s.jpg`)."""
     info = probe(path)
     if not info.has_video or info.duration <= 0:
         raise MediaError("the file has no video to take frames from")
@@ -102,9 +108,11 @@ def extract_frames(path: Path, out_dir: Path, count: int = 6, width: int = 540) 
     for old in out_dir.glob("frame-*.jpg"):
         old.unlink()
     frames: list[Path] = []
-    for index in range(count):
-        # Avoid the very first and last instants, which are often mid-transition.
-        time = info.duration * (index + 0.5) / count
+    # Avoid the very first and last instants, which are often mid-transition.
+    times = [info.duration * (index + 0.5) / count for index in range(count)]
+    if at_seconds:
+        times = [min(max(0.0, t), max(0.0, info.duration - 0.1)) for t in at_seconds]
+    for index, time in enumerate(times):
         target = out_dir / f"frame-{index + 1:02d}-at-{time:.1f}s.jpg"
         _run(
             [

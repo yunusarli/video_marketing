@@ -485,9 +485,11 @@ def hook_tools(scope: Scope, source: str) -> list[ToolSpec]:
 def video_tools(scope: Scope) -> list[ToolSpec]:
     import asyncio
 
+    from sqlalchemy import select
+
     from vmp.jobs import queue
     from vmp.services import get_services
-    from vmp.video import preview
+    from vmp.video import media, preview, status
     from vmp.video import workspace as ws
     from vmp.video.render import RenderError
 
@@ -534,6 +536,13 @@ def video_tools(scope: Scope) -> list[ToolSpec]:
     async def produce_sample(args: dict[str, Any]) -> str:
         with session_scope() as db:
             fmt = _format(db)
+            busy = status.sample_in_the_works(db, fmt)
+            if busy is not None:
+                raise ToolError(
+                    f"Sample {busy.id} of this format is still in the works: "
+                    f"{status.describe(db, busy)['now']} Follow it with `list_videos`; order "
+                    "another one when it has finished or failed."
+                )
             ws.save_version(db, fmt, "Before a sample video")
             video = m.Video(
                 project_id=fmt.project_id,
@@ -545,8 +554,113 @@ def video_tools(scope: Scope) -> list[ToolSpec]:
             db.flush()
             queue.enqueue(db, "produce_video", {"video_id": str(video.id)})
             return (
-                "A sample video is being produced with the saved template. It appears on the "
-                "format's page in a few minutes. It is not posted on its own."
+                f"Sample video {video.id} is ordered with the saved template. Producing it "
+                "takes about ten minutes, longer when other jobs are ahead of it. It is not "
+                "posted on its own. Follow it with `list_videos`; when it has finished or "
+                "failed, look at it with `get_video`."
+            )
+
+    async def list_videos(args: dict[str, Any]) -> str:
+        limit = min(max(int(args.get("limit") or 10), 1), 30)
+        with session_scope() as db:
+            fmt = _format(db)
+            folder = ws.ensure_template(fmt)
+            latest = ws.latest_version(db, fmt)
+            return _json(
+                {
+                    "format": {
+                        "name": fmt.name,
+                        "status": fmt.status,
+                        "saved_template_version": fmt.current_template_version,
+                        "unsaved_changes": latest is None
+                        or latest.content_hash != ws.content_hash(folder),
+                    },
+                    "videos": [status.describe(db, v) for v in status.recent(db, fmt, limit)],
+                }
+            )
+
+    def _own_video(db: Any, fmt: m.Format, value: Any) -> m.Video:
+        video = db.get(m.Video, _uuid(value, "video_id"))
+        if video is None or video.format_id != fmt.id:
+            raise ToolError("There is no such video in this format. See `list_videos`.")
+        return video
+
+    async def get_video(args: dict[str, Any]) -> str:
+        moments = [float(x) for x in args.get("at_seconds") or []][:8]
+        with session_scope() as db:
+            fmt = _format(db)
+            video = _own_video(db, fmt, args.get("video_id"))
+            body = {
+                **status.describe(db, video),
+                "idea": video.idea,
+                "script": video.script,
+                "on_screen_text": video.on_screen_text,
+                "caption": video.caption,
+            }
+            rendered = ws.video_dir(video) / "out.mp4"
+            key = video.storage_key
+            target = ws.format_dir(fmt) / "preview" / f"video-{ws.short(video.id)}"
+            base = ws.template_dir(fmt)
+        if not rendered.is_file() and key:
+            data = await asyncio.to_thread(get_services().storage.read, key)
+            rendered = target / "video.mp4"
+            rendered.parent.mkdir(parents=True, exist_ok=True)
+            rendered.write_bytes(data)
+        if not rendered.is_file():
+            body["frames"] = []
+            body["frames_note"] = "The video is not rendered yet, so there are no frames."
+            return _json(body)
+        try:
+            frames = await asyncio.to_thread(
+                media.extract_frames, rendered, target, 6, 540, moments or None
+            )
+        except media.MediaError as exc:
+            body["frames"] = []
+            body["frames_note"] = f"Frames could not be taken from the rendered file: {exc}"
+            return _json(body)
+        body["frames"] = ["../" + frame.relative_to(base.parent).as_posix() for frame in frames]
+        body["frames_note"] = (
+            "Frames of the rendered video, with their time in the name. Look at them with "
+            "Read. Pass `at_seconds` to see other moments."
+        )
+        return _json(body)
+
+    async def list_template_versions(args: dict[str, Any]) -> str:
+        with session_scope() as db:
+            fmt = _format(db)
+            versions = db.scalars(
+                select(m.TemplateVersion)
+                .where(m.TemplateVersion.format_id == fmt.id)
+                .order_by(m.TemplateVersion.number.desc())
+            )
+            return _json(
+                [
+                    {
+                        "number": v.number,
+                        "note": v.note,
+                        "saved": v.created_at.strftime("%Y-%m-%d %H:%M UTC"),
+                        "current": v.number == fmt.current_template_version,
+                    }
+                    for v in versions
+                ]
+            )
+
+    async def restore_template_version(args: dict[str, Any]) -> str:
+        try:
+            number = int(args.get("number"))  # type: ignore[arg-type]
+        except (TypeError, ValueError) as exc:
+            raise ToolError("number must be a template version number") from exc
+        with session_scope() as db:
+            fmt = _format(db)
+            try:
+                ws.restore_version(db, fmt, number)
+            except FileNotFoundError as exc:
+                raise ToolError(
+                    f"There is no template version {number}. See `list_template_versions`."
+                ) from exc
+            return (
+                f"Version {number} is the template again: your working folder matches it and "
+                "videos made from now on use it."
             )
 
     return [
@@ -569,6 +683,34 @@ def video_tools(scope: Scope) -> list[ToolSpec]:
             "current template. It is not posted; only the owner can post it.",
             obj({}),
             produce_sample,
+        ),
+        ToolSpec(
+            "list_videos",
+            "This format's latest videos, samples included: where each one is right now "
+            "(waiting, which step, finished, failed), its error and its review. Also the "
+            "format's status and whether the template has unsaved changes.",
+            obj({"limit": {"type": "integer"}}),
+            list_videos,
+        ),
+        ToolSpec(
+            "get_video",
+            "One video of this format in full: script, caption, review, error, and frames of "
+            "the rendered video to look at. `at_seconds` picks the moments of the frames.",
+            obj({"video_id": STR, "at_seconds": {"type": "array", "items": NUM}}, ["video_id"]),
+            get_video,
+        ),
+        ToolSpec(
+            "list_template_versions",
+            "The saved versions of this format's template, with their notes.",
+            obj({}),
+            list_template_versions,
+        ),
+        ToolSpec(
+            "restore_template_version",
+            "Go back to an earlier saved template version: the working folder and the videos "
+            "made from now on use it.",
+            obj({"number": {"type": "integer"}}, ["number"]),
+            restore_template_version,
         ),
     ]
 

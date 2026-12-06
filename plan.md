@@ -141,7 +141,6 @@ Every Sunday the analytics agent runs for each profile:
 | App screenshots | Uploaded per project, shared across profiles |
 | App images from the repository | Copied by an agent from the project's repository copy into its own folder |
 | Lip sync | Basic and code-driven: mouth shapes timed to the voiceover. No talking avatars for now |
-| Stock footage | Only from fully free sources |
 | Music | Open, to be researched |
 
 ### 5.3 Automated review before posting
@@ -199,7 +198,7 @@ Secrets live in a `.env` file at the repository root, which is never committed. 
 
 - **One GCP virtual machine** runs the backend, the frontend, the job workers, the agents and the renders. At this scale a single machine is enough.
 - **Job queue stored in PostgreSQL**, so there is no extra service such as Redis to run and pay for.
-- **A workspace folder per profile** on the machine's disk, holding one Remotion project per format. The agents work inside this folder, which is what keeps profiles isolated. Workspaces are backed up to the bucket.
+- **A workspace folder per profile** on the machine's disk, holding one Remotion project per format. The agents work inside this folder, which is what keeps profiles isolated.
 - **Agents save findings through tools**, not free text: each agent gets tools such as "save finding" or "save hook" that write structured rows to the database. This is what keeps research categorized and separated per agent.
 - **Chats are persistent sessions**, one per agent per scope (project, profile or format), so the owner can return to any conversation.
 - **Jobs run in parallel across profiles**, with a cap on simultaneous renders so the machine is not overloaded.
@@ -266,6 +265,8 @@ The video pipeline is the riskiest part, so it comes early.
 ## 9. To decide later
 
 - Music source.
+- Stock footage: whether to use it, and from which fully free source.
+- Backups of the workspace folders.
 - Notification channels beyond the dashboard (email, Telegram, Slack).
 - Which image generation service to use for the cases code cannot cover.
 - Exact numbers for the underperformance rule.
