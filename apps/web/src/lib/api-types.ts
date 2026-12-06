@@ -112,6 +112,26 @@ export interface paths {
     patch: operations["update_project_api_projects__project_id__patch"];
     trace?: never;
   };
+  "/api/projects/{project_id}/repository/fetch": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Fetch Repository
+     * @description Fetch the repository again now, in the background.
+     */
+    post: operations["fetch_repository_api_projects__project_id__repository_fetch_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/projects/{project_id}/assets": {
     parameters: {
       query?: never;
@@ -1389,6 +1409,16 @@ export interface components {
        * @default
        */
       notes: string;
+      /**
+       * Repo Url
+       * @default
+       */
+      repo_url: string;
+      /**
+       * Repo Branch
+       * @default
+       */
+      repo_branch: string;
     };
     /** ProjectOut */
     ProjectOut: {
@@ -1413,6 +1443,18 @@ export interface components {
       profile: {
         [key: string]: unknown;
       };
+      /** Repo Url */
+      repo_url: string;
+      /** Repo Branch */
+      repo_branch: string;
+      /** Repo State */
+      repo_state: string;
+      /** Repo Commit */
+      repo_commit: string;
+      /** Repo Fetched At */
+      repo_fetched_at: string | null;
+      /** Repo Error */
+      repo_error: string;
       /**
        * Created At
        * Format: date-time
@@ -1442,6 +1484,10 @@ export interface components {
       profile?: {
         [key: string]: unknown;
       } | null;
+      /** Repo Url */
+      repo_url?: string | null;
+      /** Repo Branch */
+      repo_branch?: string | null;
     };
     /** ReportOut */
     ReportOut: {
@@ -1825,6 +1871,39 @@ export interface operations {
         "application/json": components["schemas"]["ProjectPatch"];
       };
     };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProjectOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  fetch_repository_api_projects__project_id__repository_fetch_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: string;
+      };
+      cookie?: {
+        vmp_session?: string | null;
+      };
+    };
+    requestBody?: never;
     responses: {
       /** @description Successful Response */
       200: {

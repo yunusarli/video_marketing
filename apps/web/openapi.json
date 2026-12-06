@@ -397,6 +397,64 @@
         }
       }
     },
+    "/api/projects/{project_id}/repository/fetch": {
+      "post": {
+        "tags": ["projects"],
+        "summary": "Fetch Repository",
+        "description": "Fetch the repository again now, in the background.",
+        "operationId": "fetch_repository_api_projects__project_id__repository_fetch_post",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "vmp_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Vmp Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{project_id}/assets": {
       "get": {
         "tags": ["projects"],
@@ -4670,6 +4728,16 @@
             "type": "string",
             "title": "Notes",
             "default": ""
+          },
+          "repo_url": {
+            "type": "string",
+            "title": "Repo Url",
+            "default": ""
+          },
+          "repo_branch": {
+            "type": "string",
+            "title": "Repo Branch",
+            "default": ""
           }
         },
         "type": "object",
@@ -4712,6 +4780,38 @@
             "type": "object",
             "title": "Profile"
           },
+          "repo_url": {
+            "type": "string",
+            "title": "Repo Url"
+          },
+          "repo_branch": {
+            "type": "string",
+            "title": "Repo Branch"
+          },
+          "repo_state": {
+            "type": "string",
+            "title": "Repo State"
+          },
+          "repo_commit": {
+            "type": "string",
+            "title": "Repo Commit"
+          },
+          "repo_fetched_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Repo Fetched At"
+          },
+          "repo_error": {
+            "type": "string",
+            "title": "Repo Error"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -4733,6 +4833,12 @@
           "app_store_url",
           "notes",
           "profile",
+          "repo_url",
+          "repo_branch",
+          "repo_state",
+          "repo_commit",
+          "repo_fetched_at",
+          "repo_error",
           "created_at",
           "updated_at"
         ],
@@ -4817,6 +4923,28 @@
               }
             ],
             "title": "Profile"
+          },
+          "repo_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Repo Url"
+          },
+          "repo_branch": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Repo Branch"
           }
         },
         "type": "object",

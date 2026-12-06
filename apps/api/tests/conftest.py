@@ -28,6 +28,7 @@ for key in (
     "ELEVENLABS_API_KEY",
     "APIFY_API_TOKEN",
     "SENDGRID_API_KEY",
+    "GITHUB_TOKEN",
     "NOTIFY_EMAIL",
     "ANTHROPIC_API_KEY",
     "CLAUDE_CODE_OAUTH_TOKEN",
@@ -194,6 +195,7 @@ def services(settings):
         FakeTTS,
         FakeUploadPost,
     )
+    from vmp.clients.repository import GitClient
     from vmp.services import Services, set_services
     from vmp.storage import LocalStorage
 
@@ -205,6 +207,7 @@ def services(settings):
         storage=LocalStorage(settings.storage_dir, settings.public_base_url),
         scraper=FakeScraper(),
         email=FakeEmail(),
+        repository=GitClient(""),
     )
     set_services(fakes)
     yield fakes

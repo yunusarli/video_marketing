@@ -69,6 +69,14 @@ class Project(Base):
     notes: Mapped[str] = mapped_column(Text, default="")
     # Structured profile written by the intake agent: brand, colors, features, audience.
     profile: Mapped[dict[str, Any]] = mapped_column(default=dict)
+    # The app's GitHub repository and the state of its read-only copy (ADR-0017).
+    repo_url: Mapped[str] = mapped_column(String(500), default="")
+    repo_branch: Mapped[str] = mapped_column(String(200), default="")
+    repo_commit: Mapped[str] = mapped_column(String(64), default="")
+    repo_fetched_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True, default=None
+    )
+    repo_error: Mapped[str] = mapped_column(Text, default="")
     created_at: Mapped[datetime] = created()
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)
 

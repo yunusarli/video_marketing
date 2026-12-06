@@ -14,6 +14,6 @@ The specs below follow the build order in `plan.md` section 8.
 | [004 Research](004-research/spec.md) | Scraping, video understanding, and the competitor, format and hook research agents | done |
 | [005 Weekly loop](005-weekly-loop/spec.md) | Metric collection, the Sunday analytics agent, format replacement, the approval gate | done |
 | [006 YouTube and direct upload](006-youtube-and-direct-upload/spec.md) | YouTube Shorts as a third platform; videos in local storage are uploaded as files | done |
-| [007 Repository checkout](007-repository-checkout/spec.md) | A read-only copy of the app's GitHub repository in each project, readable by every agent | draft |
+| [007 Repository checkout](007-repository-checkout/spec.md) | A read-only copy of the app's GitHub repository in each project, readable by every agent | done |
 
 A build step can be split into several specs when it is written, if it is too large for one.

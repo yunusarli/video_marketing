@@ -18,7 +18,8 @@ type Schemas = components["schemas"];
 
 export type User = Schemas["UserOut"];
 export type Project = Schemas["ProjectOut"];
-export type ProjectInput = Schemas["ProjectIn"];
+/** The app info of the project form. The repository has its own form and calls. */
+export type ProjectInput = Omit<Schemas["ProjectIn"], "repo_url" | "repo_branch">;
 export type ProjectPatch = Schemas["ProjectPatch"];
 export type Asset = Schemas["AssetOut"];
 export type Notification = Schemas["NotificationOut"];
@@ -159,7 +160,9 @@ export const authApi = {
 
 export const projectsApi = {
   list: () => unwrap(api.GET("/api/projects")),
-  create: (body: ProjectInput) => unwrap(api.POST("/api/projects", { body })),
+  create: (body: ProjectInput) =>
+    // The repository fields have defaults on the server.
+    unwrap(api.POST("/api/projects", { body: body as Schemas["ProjectIn"] })),
   read: (projectId: string) =>
     unwrap(api.GET("/api/projects/{project_id}", { params: { path: { project_id: projectId } } })),
   update: (projectId: string, body: ProjectPatch) =>
@@ -167,6 +170,12 @@ export const projectsApi = {
       api.PATCH("/api/projects/{project_id}", {
         params: { path: { project_id: projectId } },
         body,
+      }),
+    ),
+  fetchRepository: (projectId: string) =>
+    unwrap(
+      api.POST("/api/projects/{project_id}/repository/fetch", {
+        params: { path: { project_id: projectId } },
       }),
     ),
 };

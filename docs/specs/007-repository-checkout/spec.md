@@ -1,6 +1,6 @@
 # Spec 007: Repository checkout for agents
 
-- **Status:** draft
+- **Status:** done
 - **Plan:** `plan.md` sections 2, 4.1 and 5.2
 - **Decisions:** ADR-0006, ADR-0013, ADR-0014, ADR-0017
 
@@ -26,20 +26,20 @@ Every agent of the project, at project, profile and format level, is told in its
 
 ## Acceptance criteria
 
-- [ ] A project accepts a GitHub repository address and an optional branch; an address that is not a GitHub repository is refused with a clear message.
-- [ ] Saving an address queues one fetch; saving the same address again while a fetch is waiting does not queue a second one.
-- [ ] After a fetch the project's folder holds the files of the branch's latest commit, and the project records the commit and the time.
-- [ ] A second fetch after the repository changed brings the new files and removes the deleted ones.
-- [ ] The daily tick queues a fetch for every project with a repository, once per day.
-- [ ] A fetch that fails records the reason on the project, leaves the previous copy in place, and raises a warning notification; the next successful fetch clears it.
-- [ ] Without `GITHUB_TOKEN`, saving an address is refused with a message that names the missing setting.
-- [ ] The token appears in no file under the project's folder after a fetch.
-- [ ] The brief of every agent role names the repository folder and its commit when a copy exists, and says nothing about a repository when there is none.
-- [ ] Every agent role can read a file of its project's copy; a write, edit or delete inside the copy is refused.
-- [ ] An agent cannot read the copy of another project.
-- [ ] The copy tool puts a repository file into the agent's own folder and refuses a source outside the copy or a target outside the agent's folder.
-- [ ] Removing the address deletes the copy and its recorded state.
-- [ ] The project page shows the state of the copy and offers the fetch button.
+- [x] A project accepts a GitHub repository address and an optional branch; an address that is not a GitHub repository is refused with a clear message.
+- [x] Saving an address queues one fetch; saving the same address again while a fetch is waiting does not queue a second one.
+- [x] After a fetch the project's folder holds the files of the branch's latest commit, and the project records the commit and the time.
+- [x] A second fetch after the repository changed brings the new files and removes the deleted ones.
+- [x] The daily tick queues a fetch for every project with a repository, once per day.
+- [x] A fetch that fails records the reason on the project, leaves the previous copy in place, and raises a warning notification; the next successful fetch clears it.
+- [x] Without `GITHUB_TOKEN`, saving an address is refused with a message that names the missing setting.
+- [x] The token appears in no file under the project's folder after a fetch.
+- [x] The brief of every agent role names the repository folder and its commit when a copy exists, and says nothing about a repository when there is none.
+- [x] Every agent role can read a file of its project's copy; a write, edit or delete inside the copy is refused.
+- [x] An agent cannot read the copy of another project.
+- [x] The copy tool puts a repository file into the agent's own folder and refuses a source outside the copy or a target outside the agent's folder.
+- [x] Removing the address deletes the copy and its recorded state.
+- [x] The project page shows the state of the copy and offers the fetch button.
 
 ## Edge cases
 

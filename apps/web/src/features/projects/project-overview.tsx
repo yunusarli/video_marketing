@@ -12,6 +12,7 @@ import { formatDateTime } from "@/lib/utils";
 
 import { ProfileView, isProfileEmpty } from "./profile-view";
 import { ProjectForm } from "./project-form";
+import { ProjectRepository } from "./project-repository";
 import { useProject } from "./use-project";
 
 /** Overview of one project: the structured profile and the editable app info. */
@@ -60,14 +61,20 @@ export function ProjectOverview({ projectId }: { projectId: string }) {
         </Section>
       </div>
 
-      <Section title="App info" description={`Last updated ${formatDateTime(project.updated_at)}`}>
-        <ProjectForm
-          initial={project}
-          submitLabel="Save changes"
-          savedMessage="Saved"
-          onSubmit={save}
-        />
-      </Section>
+      <div className="flex min-w-0 flex-col gap-5">
+        <Section
+          title="App info"
+          description={`Last updated ${formatDateTime(project.updated_at)}`}
+        >
+          <ProjectForm
+            initial={project}
+            submitLabel="Save changes"
+            savedMessage="Saved"
+            onSubmit={save}
+          />
+        </Section>
+        <ProjectRepository projectId={projectId} />
+      </div>
     </div>
   );
 }

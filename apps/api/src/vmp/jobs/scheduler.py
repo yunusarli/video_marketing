@@ -210,5 +210,12 @@ def tick(db: Session, now: datetime | None = None) -> None:
     queue.enqueue(
         db, "check_claude", {}, dedupe_key=f"claude:{now.date().isoformat()}", max_attempts=1
     )
+    for project_id in db.scalars(select(m.Project.id).where(m.Project.repo_url != "")):
+        queue.enqueue(
+            db,
+            "fetch_repository",
+            {"project_id": str(project_id)},
+            dedupe_key=f"repository:{project_id}:{now.date().isoformat()}",
+        )
     ensure_tick(db, after=now)
     db.commit()

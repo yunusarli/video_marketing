@@ -5,6 +5,7 @@ These are one-off runs, not chats. Each returns its result through a tool that f
 """
 
 import json
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -12,6 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from vmp import models as m
+from vmp.agents import repo_access
 from vmp.agents.roles import HOUSE_RULES, project_brief
 from vmp.agents.runner import AgentRequest, ToolError, ToolSpec
 from vmp.agents.tools import BOOL, STR, STR_LIST, obj
@@ -140,7 +142,7 @@ Recent videos in this format (do not repeat these):
             + "\n".join(f"- {p}" for p in feedback)
             + "\nWrite a new script that avoids them, and submit it."
         )
-    return AgentRequest(
+    request = AgentRequest(
         role="scriptwriter",
         prompt=prompt,
         system_prompt=system,
@@ -175,6 +177,11 @@ Recent videos in this format (do not repeat these):
         ],
         max_turns=8,
     )
+    with_copy = repo_access.attach(db, video.project_id, request)
+    if with_copy is not request:
+        # Looking into the repository takes turns; the script must still get submitted.
+        with_copy = replace(with_copy, max_turns=16)
+    return with_copy
 
 
 def variation_request(db: Session, video: m.Video, fmt: m.Format, folder: Path) -> AgentRequest:
@@ -195,7 +202,7 @@ Limits of a variation:
 
 This video's idea: {video.idea or "(not set)"}
 """
-    return AgentRequest(
+    request = AgentRequest(
         role="video_variation",
         prompt="Make one small variation to this video's template copy, or leave it as it is. "
         "Then say in one sentence what you changed.",
@@ -205,6 +212,7 @@ This video's idea: {video.idea or "(not set)"}
         allowed_roots=[folder],
         max_turns=20,
     )
+    return repo_access.attach(db, video.project_id, request)
 
 
 def review_request(
@@ -258,7 +266,7 @@ Caption: {video.caption}
 Frames, in order (the file name gives the time):
 {listing}
 """
-    return AgentRequest(
+    request = AgentRequest(
         role="reviewer",
         prompt="Review this video and submit your review.",
         system_prompt=system,
@@ -275,6 +283,7 @@ Frames, in order (the file name gives the time):
         ],
         max_turns=20,
     )
+    return repo_access.attach(db, video.project_id, request)
 
 
 def fix_request(
@@ -325,7 +334,7 @@ Script (voiceover):
 """
     heading = "The render failed with this error:" if render_error else "The review found:"
     prompt = heading + "\n" + "\n".join(f"- {p}" for p in problems)
-    return AgentRequest(
+    request = AgentRequest(
         role="video_fix",
         prompt=prompt,
         system_prompt=system,
@@ -342,3 +351,4 @@ Script (voiceover):
         ],
         max_turns=30,
     )
+    return repo_access.attach(db, video.project_id, request)

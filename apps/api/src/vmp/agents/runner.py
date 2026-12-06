@@ -39,6 +39,8 @@ class AgentRequest:
     cwd: Path | None = None
     # Folders the agent's file tools may touch.
     allowed_roots: list[Path] = field(default_factory=list)
+    # Folders the agent may read but never change (the app's repository, ADR-0017).
+    read_only_roots: list[Path] = field(default_factory=list)
     resume: str | None = None
     max_turns: int | None = None
 
@@ -91,10 +93,28 @@ async def run_tool(request: AgentRequest, name: str, args: dict[str, Any]) -> tu
         return True, f"{type(exc).__name__}: {exc}"
 
 
+READ_TOOLS = {"Read", "Glob", "Grep"}
+
+
+def _inside(path: Path, roots: list[Path]) -> bool:
+    for root in roots:
+        root = root.resolve()
+        if path == root or root in path.parents:
+            return True
+    return False
+
+
 def check_tool_path(
-    tool: str, tool_input: dict[str, Any], roots: list[Path], cwd: Path | None = None
+    tool: str,
+    tool_input: dict[str, Any],
+    roots: list[Path],
+    cwd: Path | None = None,
+    read_only: list[Path] | None = None,
 ) -> str | None:
-    """Return why a file tool call must be denied, or None when it stays inside `roots`."""
+    """Return why a file tool call must be denied, or None when it stays inside `roots`.
+
+    Inside a `read_only` folder the reading tools are allowed and the writing ones are not.
+    """
     if tool not in PATH_TOOLS:
         return None
     # A file pattern must not climb out of, or start outside, the folder it is applied to.
@@ -117,10 +137,15 @@ def check_tool_path(
     if not path.is_absolute():
         path = (cwd or Path.cwd()) / path
     resolved = path.resolve()
-    for root in roots:
-        root = root.resolve()
-        if resolved == root or root in resolved.parents:
+    if _inside(resolved, read_only or []):
+        if tool in READ_TOOLS:
             return None
+        return (
+            f"{tool} is not allowed at {raw}: the app's repository is read-only. Copy the "
+            "file into your own folder with copy_repo_file and change the copy."
+        )
+    if _inside(resolved, roots):
+        return None
     return f"{tool} is only allowed inside this agent's workspace folder, not at {raw}"
 
 
@@ -171,6 +196,7 @@ class SdkAgentRunner:
                 input_data.get("tool_input", {}) or {},
                 request.allowed_roots,
                 request.cwd,
+                request.read_only_roots,
             )
             if reason is None:
                 return {}

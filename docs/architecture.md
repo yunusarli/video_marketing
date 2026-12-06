@@ -18,6 +18,7 @@ apps/api/                 Python package `vmp`: API, agents, workers
       elevenlabs.py       Text to speech with character timings
       uploadpost.py       Publish, schedule, profile lookup, post metrics
       scraper.py          Scraping service (Apify)
+      repository.py       GitHub: fetches a read-only copy of a branch (ADR-0017)
     agents/
       runner.py           AgentRunner boundary around the Claude Agent SDK
       roles.py            The six chat agents: prompt, tools, scope, working folder
@@ -68,12 +69,14 @@ Every agent runs through `AgentRunner.run(AgentRequest) -> AsyncIterator[AgentEv
 
 | Role | Scope | Works in | Tools beyond chat |
 | --- | --- | --- | --- |
-| `intake` | project | no folder | web, `save_project_profile` (the first save starts the competitor research) |
+| `intake` | project | the project's assets folder (the uploaded files) | web, read files, `save_project_profile` (the first save starts the competitor research) |
 | `competitor` | project | project research folder | web, `scrape_account`, `scrape_hashtag`, `analyze_video` (frames and transcript), `save_finding`, `list_findings` |
 | `format_research` | profile | profile research folder | the same research tools, `list_project_formats`, `propose_format` |
 | `analytics` | profile | profile research folder | `get_metrics`, `save_weekly_report`, `save_hooks`, `save_finding` |
 | `hook_research` | format | format folder | research tools, `save_hooks`, `list_hooks`, `retire_hook` |
 | `video` | format | the format's template folder (and `preview/`; not saved versions or videos) | read/write/edit files, `render_preview`, `save_template_version`, `produce_sample` |
+
+When a project has a fetched repository copy (`<project>/repo/`, ADR-0017), every role above, and each production agent below, is told where it is, may read it with Read, Glob and Grep, may not change it, and gets `copy_repo_file` to copy a file into its own folder. `repository.py` owns the address, the fetch job (`fetch_repository`, daily and on request) and the copy's state; `agents/repo_access.py` attaches the copy to a request.
 
 Production also runs agents that are not chats (`video/agents.py`), each returning through one tool:
 

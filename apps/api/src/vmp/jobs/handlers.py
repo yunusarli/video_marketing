@@ -291,6 +291,14 @@ def send_notification_email(payload: dict[str, Any]) -> None:
     email.send(settings.notify_email or settings.owner_email, subject, text, html)
 
 
+@handler("fetch_repository")
+def fetch_repository(payload: dict[str, Any]) -> None:
+    """Refresh the read-only copy of a project's repository (ADR-0017)."""
+    from vmp import repository
+
+    repository.fetch(UUID(payload["project_id"]))
+
+
 @handler("check_claude")
 async def check_claude(payload: dict[str, Any]) -> None:
     """Ask Claude for one word, to learn whether the configured login still works."""

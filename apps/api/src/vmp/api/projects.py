@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, field_validator
 from sqlalchemy import select
 
 from vmp import models as m
+from vmp import repository
 from vmp.api.deps import CurrentUser, Db, ProjectDep, not_found
 from vmp.settings import get_settings
 from vmp.storage import get_storage
@@ -25,6 +26,8 @@ class ProjectIn(BaseModel):
     play_store_url: str = ""
     app_store_url: str = ""
     notes: str = ""
+    repo_url: str = ""
+    repo_branch: str = ""
 
     @field_validator("name")
     @classmethod
@@ -42,6 +45,8 @@ class ProjectPatch(BaseModel):
     app_store_url: str | None = None
     notes: str | None = None
     profile: dict[str, Any] | None = None
+    repo_url: str | None = None
+    repo_branch: str | None = None
 
 
 class ProjectOut(BaseModel):
@@ -54,8 +59,31 @@ class ProjectOut(BaseModel):
     app_store_url: str
     notes: str
     profile: dict[str, Any]
+    repo_url: str
+    repo_branch: str
+    # none, never, fetching, fetched or failed
+    repo_state: str
+    repo_commit: str
+    repo_fetched_at: datetime | None
+    repo_error: str
     created_at: datetime
     updated_at: datetime
+
+
+def project_out(db: Any, project: m.Project) -> ProjectOut:
+    return ProjectOut.model_validate(
+        {
+            **{c.key: getattr(project, c.key) for c in m.Project.__table__.columns},
+            "repo_state": repository.state(db, project),
+        }
+    )
+
+
+def _set_repository(db: Any, project: m.Project, url: str, branch: str) -> None:
+    try:
+        repository.set_repository(db, project, url, branch)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
 
 
 class AssetOut(BaseModel):
@@ -84,33 +112,55 @@ def asset_out(asset: m.ProjectAsset) -> AssetOut:
 
 @router.get("", response_model=list[ProjectOut])
 def list_projects(db: Db, user: CurrentUser):
-    return db.scalars(
+    projects = db.scalars(
         select(m.Project)
         .where(m.Project.workspace_id == user.workspace_id)
         .order_by(m.Project.created_at)
-    ).all()
+    )
+    return [project_out(db, project) for project in projects]
 
 
 @router.post("", response_model=ProjectOut, status_code=status.HTTP_201_CREATED)
 def create_project(body: ProjectIn, db: Db, user: CurrentUser):
-    project = m.Project(workspace_id=user.workspace_id, **body.model_dump())
+    values = body.model_dump(exclude={"repo_url", "repo_branch"})
+    project = m.Project(workspace_id=user.workspace_id, **values)
     db.add(project)
+    db.flush()
+    _set_repository(db, project, body.repo_url, body.repo_branch)
     db.commit()
-    return project
+    return project_out(db, project)
 
 
 @router.get("/{project_id}", response_model=ProjectOut)
-def read_project(project: ProjectDep):
-    return project
+def read_project(project: ProjectDep, db: Db):
+    return project_out(db, project)
 
 
 @router.patch("/{project_id}", response_model=ProjectOut)
 def update_project(body: ProjectPatch, project: ProjectDep, db: Db):
-    for field, value in body.model_dump(exclude_unset=True).items():
-        if value is not None:
-            setattr(project, field, value)
+    values = {k: v for k, v in body.model_dump(exclude_unset=True).items() if v is not None}
+    if "repo_url" in values or "repo_branch" in values:
+        _set_repository(
+            db,
+            project,
+            values.pop("repo_url", project.repo_url),
+            values.pop("repo_branch", project.repo_branch),
+        )
+    for field, value in values.items():
+        setattr(project, field, value)
     db.commit()
-    return project
+    return project_out(db, project)
+
+
+@router.post("/{project_id}/repository/fetch", response_model=ProjectOut)
+def fetch_repository(project: ProjectDep, db: Db):
+    """Fetch the repository again now, in the background."""
+    try:
+        repository.request_fetch(db, project)
+    except repository.RepositoryError as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
+    db.commit()
+    return project_out(db, project)
 
 
 @router.delete("/{project_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -120,8 +170,10 @@ def delete_project(project: ProjectDep, db: Db):
     from vmp.video import publish
 
     publish.cancel_scheduled(db, get_services(), project_id=project.id)
+    project_id = project.id
     db.delete(project)
     db.commit()
+    repository.delete_copy(project_id)
 
 
 @router.get("/{project_id}/assets", response_model=list[AssetOut])

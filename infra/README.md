@@ -34,6 +34,7 @@ Secrets are in Secret Manager with the prefix `VMP_`; `deploy.sh` strips the pre
 | `VMP_DATABASE_URL`, `VMP_SESSION_SECRET`, `VMP_OWNER_PASSWORD` | generated at setup |
 | `VMP_CLAUDE_CODE_OAUTH_TOKEN`, `VMP_UPLOAD_POST_API_KEY`, `VMP_ELEVENLABS_API_KEY`, `VMP_SENDGRID_API_KEY`, `VMP_GEMINI_API_KEY` | copied from the development `.env` |
 | `VMP_APIFY_API_TOKEN`, `VMP_ELEVENLABS_VOICE_ID` | optional; empty until created |
+| `VMP_GITHUB_TOKEN` | optional; read-only GitHub token for the agents' repository copies |
 
 Read the owner password: `gcloud secrets versions access latest --secret=VMP_OWNER_PASSWORD`.
 

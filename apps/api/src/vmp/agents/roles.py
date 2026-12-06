@@ -9,7 +9,7 @@ from uuid import UUID
 from sqlalchemy.orm import Session
 
 from vmp import models as m
-from vmp.agents import tools
+from vmp.agents import repo_access, tools
 from vmp.agents.runner import AgentRequest, ToolSpec
 
 
@@ -375,7 +375,7 @@ def build_request(
         roots = setup.allowed_roots
     else:
         roots = [setup.cwd] if setup.cwd else []
-    return AgentRequest(
+    request = AgentRequest(
         role=role,
         prompt=prompt,
         system_prompt=setup.system_prompt,
@@ -385,3 +385,4 @@ def build_request(
         allowed_roots=roots,
         resume=resume,
     )
+    return repo_access.attach(db, scope.project_id, request)

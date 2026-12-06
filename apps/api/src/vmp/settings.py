@@ -38,6 +38,8 @@ class Settings(BaseSettings):
     elevenlabs_voice_id: str = "21m00Tcm4TlvDq8ikWAM"
     elevenlabs_model_id: str = "eleven_multilingual_v2"
     apify_api_token: str = ""
+    # Reads the apps' repositories: a fine-grained GitHub token, contents read-only.
+    github_token: str = ""
 
     # Claude
     claude_code_oauth_token: str = ""

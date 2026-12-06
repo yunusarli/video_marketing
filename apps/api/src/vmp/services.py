@@ -18,6 +18,7 @@ class Services:
     storage: Storage
     scraper: Any = None  # ScraperClient
     email: Any = None  # EmailClient
+    repository: Any = None  # GitClient
 
 
 _services: Services | None = None
@@ -28,6 +29,7 @@ def get_services() -> Services:
     if _services is None:
         from vmp.clients.elevenlabs import ElevenLabsClient
         from vmp.clients.email import EmailClient
+        from vmp.clients.repository import GitClient
         from vmp.clients.scraper import ScraperClient
         from vmp.clients.uploadpost import UploadPostClient
 
@@ -42,6 +44,7 @@ def get_services() -> Services:
             email=EmailClient(
                 settings.sendgrid_api_key, settings.email_from, settings.email_from_name
             ),
+            repository=GitClient(settings.github_token),
         )
     return _services
 

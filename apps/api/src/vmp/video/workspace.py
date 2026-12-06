@@ -38,8 +38,16 @@ def project_research_dir(project_id: UUID) -> Path:
     return project_dir(project_id) / "research"
 
 
+def project_repo_dir(project_id: UUID) -> Path:
+    """The read-only copy of the app's repository (ADR-0017)."""
+    return project_dir(project_id) / "repo"
+
+
 def project_assets_dir(project_id: UUID) -> Path:
     return project_dir(project_id) / "assets"
+
+
+UPLOADED_NAME = re.compile(r"^[0-9a-f]{8}-")
 
 
 def asset_file_name(asset: m.ProjectAsset) -> str:
@@ -72,8 +80,9 @@ def sync_project_assets(db: Session, project_id: UUID, storage: Any) -> Path:
             except Exception:  # a file missing from storage must not stop the chat
                 continue
         wanted.add(name)
+    # Only the uploads are managed here: what an agent put in the folder itself stays.
     for path in folder.iterdir():
-        if path.is_file() and path.name not in wanted:
+        if path.is_file() and path.name not in wanted and UPLOADED_NAME.match(path.name):
             path.unlink()
     return folder
 
