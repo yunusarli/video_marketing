@@ -82,7 +82,11 @@ def _number(value: Any, kind: type = int) -> Any:
 
 def normalize_metrics(platform: str, raw: dict[str, Any]) -> dict[str, Any]:
     """Map a platform's metric names onto our columns. Missing values are None."""
-    data = raw.get("metrics") if isinstance(raw.get("metrics"), dict) else raw
+    data = raw
+    for key in ("post_metrics", "metrics"):  # upload-post nests the numbers under one of these
+        if isinstance(raw.get(key), dict):
+            data = raw[key]
+            break
     assert isinstance(data, dict)
 
     def first(*names: str, kind: type = int) -> Any:
@@ -101,7 +105,13 @@ def normalize_metrics(platform: str, raw: dict[str, Any]) -> dict[str, Any]:
         "reach": first("reach"),
         "profile_views": first("profile_views", "profile_activity", "profile_visits"),
         "completion_rate": first("full_video_watched_rate", "completion_rate", kind=float),
-        "avg_watch_seconds": first("average_time_watched", "avg_watch_time", kind=float),
+        "avg_watch_seconds": first(
+            "avg_watch_seconds",
+            "average_view_duration_seconds",
+            "average_time_watched",
+            "avg_watch_time",
+            kind=float,
+        ),
         "skip_rate": first("reels_skip_rate", "skip_rate", kind=float),
     }
 
@@ -109,6 +119,16 @@ def normalize_metrics(platform: str, raw: dict[str, Any]) -> dict[str, Any]:
 # Sending the file itself takes as long as the upload does.
 FILE_TIMEOUT = 600.0
 YOUTUBE_TITLE_LIMIT = 100
+
+
+def post_link(platform: str, url: str, post_id: str) -> str:
+    """The post's address, or nothing. upload-post sometimes puts a sentence where the link
+    goes (a private YouTube video has "no public URL"); a YouTube link follows from its id."""
+    if url.startswith(("http://", "https://")):
+        return url
+    if platform == "youtube" and post_id:
+        return f"https://www.youtube.com/shorts/{post_id}"
+    return ""
 
 
 def youtube_title(caption: str) -> str:
@@ -241,7 +261,11 @@ class UploadPostClient:
                 platforms[str(item["platform"])] = PlatformStatus(
                     status=str(status),
                     platform_post_id=str(item.get("platform_post_id") or item.get("post_id") or ""),
-                    post_url=str(item.get("post_url") or item.get("url") or ""),
+                    post_url=post_link(
+                        str(item["platform"]),
+                        str(item.get("post_url") or item.get("url") or ""),
+                        str(item.get("platform_post_id") or item.get("post_id") or ""),
+                    ),
                     error=str(item.get("message") or item.get("error") or "")
                     if not success
                     else "",
@@ -254,7 +278,11 @@ class UploadPostClient:
                 platforms[platform] = PlatformStatus(
                     status=str(item.get("status") or "pending"),
                     platform_post_id=str(item.get("platform_post_id") or ""),
-                    post_url=str(item.get("post_url") or ""),
+                    post_url=post_link(
+                        platform,
+                        str(item.get("post_url") or ""),
+                        str(item.get("platform_post_id") or ""),
+                    ),
                     error=str(item.get("error") or item.get("message") or "")
                     if item.get("status") == "failed"
                     else "",

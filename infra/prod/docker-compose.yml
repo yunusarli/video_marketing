@@ -1,12 +1,12 @@
 # Lives at /opt/vmp/docker-compose.yml on the shared VM (amora-backend-server).
 # deploy.sh renders .env from Secret Manager (VMP_* secrets, prefix stripped) plus
-# /opt/vmp/config.env, and exports API_IMAGE and WEB_IMAGE.
+# /opt/vmp/config.env. The images are always the `latest` tags; CI moves them.
 # PostgreSQL is not here: it is the shared db-server (10.0.0.10), database `vmp`.
 # nginx on the host terminates TLS and forwards the domain to web (127.0.0.1:3020).
 name: vmp
 
 x-backend: &backend
-  image: ${API_IMAGE:?deploy.sh sets API_IMAGE}
+  image: us-central1-docker.pkg.dev/lucid-authority-500816-m1/vmp/api:latest
   restart: unless-stopped
   env_file: .env
   environment:
@@ -43,7 +43,7 @@ services:
       MAX_PARALLEL_RENDERS: "1"
 
   web:
-    image: ${WEB_IMAGE:?deploy.sh sets WEB_IMAGE}
+    image: us-central1-docker.pkg.dev/lucid-authority-500816-m1/vmp/web:latest
     restart: unless-stopped
     environment:
       API_URL: http://api:8000

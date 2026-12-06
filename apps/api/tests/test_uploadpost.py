@@ -348,3 +348,69 @@ def test_a_youtube_upload_can_be_private():
 
     client.upload_video(user="u", platforms=["youtube"], video_url="https://x/v.mp4", caption="c")
     assert "privacyStatus" not in seen["body"]
+
+
+def test_metrics_nested_under_post_metrics_are_read():
+    """The shape upload-post really returns, seen on a live YouTube post."""
+    raw = {
+        "success": True,
+        "platform_post_id": "abc",
+        "post_metrics": {
+            "views": 120,
+            "likes": 7,
+            "comments": 2,
+            "shares": 1,
+            "avg_watch_seconds": 11.5,
+            "average_view_percentage": 43.0,
+        },
+        "profile_snapshot_latest": {"profileViews": 9, "likes": 999},
+    }
+    values = normalize_metrics("youtube", raw)
+    assert values["views"] == 120
+    assert values["likes"] == 7
+    assert values["comments"] == 2
+    assert values["shares"] == 1
+    assert values["avg_watch_seconds"] == 11.5
+
+
+def status_of(result: dict):
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"status": "completed", "results": [result]})
+
+    return client_with(handler).get_status(request_id="r").platforms[result["platform"]]
+
+
+def test_a_post_url_that_is_a_sentence_is_not_kept_as_a_link():
+    status = status_of(
+        {
+            "platform": "tiktok",
+            "success": True,
+            "platform_post_id": "77",
+            "post_url": "Post uploaded as private. No public URL available.",
+        }
+    )
+    assert status.post_url == ""
+
+
+def test_a_youtube_post_without_a_link_gets_one_from_its_video_id():
+    status = status_of(
+        {
+            "platform": "youtube",
+            "success": True,
+            "platform_post_id": "dQw4w9WgXcQ",
+            "post_url": "Post uploaded as private. No public URL available.",
+        }
+    )
+    assert status.post_url == "https://www.youtube.com/shorts/dQw4w9WgXcQ"
+
+
+def test_a_real_link_is_kept():
+    status = status_of(
+        {
+            "platform": "tiktok",
+            "success": True,
+            "platform_post_id": "77",
+            "post_url": "https://www.tiktok.com/@a/video/77",
+        }
+    )
+    assert status.post_url == "https://www.tiktok.com/@a/video/77"

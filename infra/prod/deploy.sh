@@ -4,7 +4,7 @@
 # images, migrates once, starts or updates the stack and waits for health.
 set -euo pipefail
 REG=us-central1-docker.pkg.dev/lucid-authority-500816-m1/vmp
-export API_IMAGE=$REG/api:latest WEB_IMAGE=$REG/web:latest
+API_IMAGE=$REG/api:latest WEB_IMAGE=$REG/web:latest
 cd /opt/vmp
 
 # Secrets exist only on this machine, root-readable, never in logs.
