@@ -35,11 +35,11 @@ dev:
 
 # Run the slow tests: real Remotion renders
 test-slow:
-    uv run --project {{api}} --directory {{api}} pytest -m slow
+    uv run --directory {{api}} pytest -m slow
 
 # Apply database migrations
 migrate:
-    uv run --project {{api}} --directory {{api}} alembic upgrade head
+    uv run --directory {{api}} alembic upgrade head
 
 # Format code
 format:
@@ -60,12 +60,12 @@ typecheck:
 
 # Run tests. Pass a path or pytest arguments to run a subset of the API tests.
 test *args:
-    uv run --project {{api}} --directory {{api}} pytest -n auto {{args}}
+    uv run --directory {{api}} pytest -n auto {{args}}
     pnpm -r --if-present run test
 
 # Run only the API tests
 test-api *args:
-    uv run --project {{api}} --directory {{api}} pytest {{args}}
+    uv run --directory {{api}} pytest {{args}}
 
 # Everything that must pass before work is done
 check: lint typecheck test

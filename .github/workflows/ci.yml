@@ -52,7 +52,7 @@ jobs:
       - run: uv run --project apps/api ruff format --check apps/api
       - run: uv run --project apps/api ruff check apps/api
       - run: uv run --project apps/api pyright --project apps/api
-      - run: uv run --project apps/api --directory apps/api pytest -n auto
+      - run: uv run --directory apps/api pytest -n auto
 
   web:
     name: Web and video kit checks
