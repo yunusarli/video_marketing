@@ -191,3 +191,9 @@ def test_a_file_missing_from_local_storage_falls_back_to_the_link(db, video, ser
     upload = services.uploadpost.uploads[0]
     assert upload["video_file"] is None
     assert upload["video_url"].startswith("http")
+
+
+def test_the_youtube_privacy_setting_is_passed_on(db, video, services, settings, monkeypatch):
+    monkeypatch.setattr(settings, "youtube_privacy", "private")
+    publish(db, video, services)
+    assert services.uploadpost.uploads[0]["youtube_privacy"] == "private"

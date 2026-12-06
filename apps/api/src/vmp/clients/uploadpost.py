@@ -189,6 +189,7 @@ class UploadPostClient:
         timezone: str = "UTC",
         is_ai_generated: bool = False,
         idempotency_key: str | None = None,
+        youtube_privacy: str = "public",
     ) -> UploadResult:
         if video_file is None and not video_url:
             raise UploadPostError("An upload needs the video's link or its file")
@@ -206,6 +207,8 @@ class UploadPostClient:
             fields.append(("is_ai_generated", (None, "true")))
         if "youtube" in platforms:
             fields.append(("youtube_title", (None, youtube_title(caption))))
+            if youtube_privacy in ("unlisted", "private"):
+                fields.append(("privacyStatus", (None, youtube_privacy)))
         headers = {"Idempotency-Key": idempotency_key} if idempotency_key else {}
         if video_file is None:
             fields.append(("video", (None, video_url)))

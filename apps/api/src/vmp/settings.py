@@ -55,6 +55,8 @@ class Settings(BaseSettings):
     worker_concurrency: int = 3
     # A slot whose video is not ready this long after its time is dropped, not posted late.
     slot_late_minutes: int = 120
+    # Who can see a YouTube post: public, unlisted or private.
+    youtube_privacy: str = "public"
     sample_videos_per_format: int = 2
     # Every Nth video of a format gets a small code variation. 0 turns variations off.
     variation_every: int = 3

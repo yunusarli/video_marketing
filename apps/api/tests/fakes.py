@@ -225,6 +225,7 @@ class FakeUploadPost:
         timezone: str = "UTC",
         is_ai_generated: bool = False,
         idempotency_key: str | None = None,
+        youtube_privacy: str = "public",
     ) -> UploadResult:
         if self.upload_error is not None:
             raise self.upload_error
@@ -239,6 +240,7 @@ class FakeUploadPost:
                 "timezone": timezone,
                 "is_ai_generated": is_ai_generated,
                 "idempotency_key": idempotency_key,
+                "youtube_privacy": youtube_privacy,
             }
         )
         number = len(self.uploads)

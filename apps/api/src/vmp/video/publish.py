@@ -10,6 +10,7 @@ from vmp import models as m
 from vmp.clients.uploadpost import UploadPostError
 from vmp.notifications import notify_project
 from vmp.services import Services
+from vmp.settings import get_settings
 
 DONE = {"completed", "published", "success"}
 FAILED = {"failed", "error"}
@@ -61,6 +62,7 @@ def publish(
             timezone=profile.timezone,
             is_ai_generated=video.uses_generated_images,
             idempotency_key=str(video.id),
+            youtube_privacy=get_settings().youtube_privacy,
         )
     except UploadPostError as exc:
         raise PublishError(str(exc)) from exc

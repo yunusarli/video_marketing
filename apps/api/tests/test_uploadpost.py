@@ -327,3 +327,24 @@ def test_a_caption_of_only_hashtags_gives_a_plain_youtube_title():
 
     assert youtube_title("#dating #texting") == "Video"
     assert youtube_title("Stop texting like this #dating\nMore") == "Stop texting like this"
+
+
+def test_a_youtube_upload_can_be_private():
+    seen = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["body"] = request.content.decode()
+        return httpx.Response(200, json={"success": True, "request_id": "req-6"})
+
+    client = client_with(handler)
+    client.upload_video(
+        user="u",
+        platforms=["youtube"],
+        video_url="https://x/v.mp4",
+        caption="c",
+        youtube_privacy="private",
+    )
+    assert seen["body"].split('name="privacyStatus"')[1].split("\r\n")[2] == "private"
+
+    client.upload_video(user="u", platforms=["youtube"], video_url="https://x/v.mp4", caption="c")
+    assert "privacyStatus" not in seen["body"]
