@@ -13,7 +13,11 @@ import { formatDateTime, formatNumber, formatPercent, humanize, isHttpUrl } from
 
 import { VideoStatusBadge, isVideoInProgress } from "./format-status";
 
-const PLATFORM_NAMES: Record<string, string> = { tiktok: "TikTok", instagram: "Instagram" };
+const PLATFORM_NAMES: Record<string, string> = {
+  tiktok: "TikTok",
+  instagram: "Instagram",
+  youtube: "YouTube",
+};
 export const platformName = (platform: string) => PLATFORM_NAMES[platform] ?? humanize(platform);
 
 const label = "mb-1 text-2xs font-semibold tracking-wider text-ink-3 uppercase";

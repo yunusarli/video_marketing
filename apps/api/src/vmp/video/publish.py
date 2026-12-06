@@ -47,12 +47,15 @@ def publish(
     if profile is None:
         raise PublishError("The video's profile no longer exists.")
     platforms = list(profile.platforms) or ["tiktok", "instagram"]
-    url = services.storage.url(video.storage_key, timedelta(days=2))
+    # A file on this machine is sent as it is; a file in a bucket is handed over as a link.
+    file = services.storage.local_path(video.storage_key)
+    url = "" if file else services.storage.url(video.storage_key, timedelta(days=2))
     try:
         result = services.uploadpost.upload_video(
             user=profile.upload_post_username,
             platforms=platforms,
             video_url=url,
+            video_file=file,
             caption=caption_with_hashtags(video),
             scheduled_at=scheduled_at,
             timezone=profile.timezone,

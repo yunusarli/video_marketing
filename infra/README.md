@@ -32,7 +32,7 @@ The API image holds Python, Node, ffmpeg, the libraries Chrome needs and the dow
 
 ## Files
 
-By default, uploaded screenshots and finished videos are kept in the `vmp-data` volume and served by the API through signed links under `https://<DOMAIN>/api/files/...`. upload-post downloads each video from such a link.
+By default, uploaded screenshots and finished videos are kept in the `vmp-data` volume and served by the API through signed links under `https://<DOMAIN>/api/files/...`. Videos kept this way are uploaded to upload-post as files; a video in a bucket is handed over as a signed link.
 
 To keep them in a bucket instead, set `STORAGE_BACKEND=gcs` and `GCS_BUCKET=<name>`. The VM's service account needs **Storage Object Admin** on the bucket and **Service Account Token Creator** on itself, which is what lets it sign download links without a key file.
 

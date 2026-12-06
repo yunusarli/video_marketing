@@ -24,7 +24,7 @@ def video(db, fmt, services):
     return video
 
 
-def test_publish_sends_profile_platforms_caption_and_a_file_link(db, video, services):
+def test_publish_sends_profile_platforms_caption_and_the_video(db, video, services):
     publish(db, video, services)
     db.commit()
 
@@ -32,7 +32,7 @@ def test_publish_sends_profile_platforms_caption_and_a_file_link(db, video, serv
     assert upload["user"] == "amora_us"
     assert upload["platforms"] == ["tiktok", "instagram"]
     assert upload["caption"] == "Which one are you guilty of? #dating #texting"
-    assert upload["video_url"].startswith("http")
+    assert upload["video_file"] is not None or upload["video_url"].startswith("http")
     assert upload["scheduled_at"] is None
     assert upload["is_ai_generated"] is False
     assert upload["idempotency_key"] == str(video.id)
@@ -151,3 +151,43 @@ def test_every_platform_failing_fails_the_video(db, video, services):
     assert refresh_status(db, video, services) is True
     assert video.status == "failed"
     assert "spam risk" in video.error
+
+
+def test_a_video_in_local_storage_is_uploaded_as_a_file(db, video, services):
+    publish(db, video, services)
+    upload = services.uploadpost.uploads[0]
+    assert upload["video_file"] == services.storage.path("projects/p/videos/v.mp4")
+    assert upload["video_url"] == ""
+
+
+def test_a_video_in_a_bucket_is_handed_over_as_a_link(db, video, services):
+    class BucketStorage:
+        def local_path(self, key):
+            return None
+
+        def url(self, key, expires=None):
+            return f"https://storage.example/{key}?signed"
+
+    services.storage = BucketStorage()
+    publish(db, video, services)
+    upload = services.uploadpost.uploads[0]
+    assert upload["video_file"] is None
+    assert upload["video_url"] == "https://storage.example/projects/p/videos/v.mp4?signed"
+
+
+def test_a_profile_with_youtube_posts_there_too(db, video, services):
+    profile = db.get(m.Profile, video.profile_id)
+    profile.platforms = ["youtube"]
+    db.commit()
+    publish(db, video, services)
+    db.commit()
+    assert services.uploadpost.uploads[0]["platforms"] == ["youtube"]
+    assert [p.platform for p in db.query(m.Post).all()] == ["youtube"]
+
+
+def test_a_file_missing_from_local_storage_falls_back_to_the_link(db, video, services):
+    services.storage.delete(video.storage_key)
+    publish(db, video, services)
+    upload = services.uploadpost.uploads[0]
+    assert upload["video_file"] is None
+    assert upload["video_url"].startswith("http")

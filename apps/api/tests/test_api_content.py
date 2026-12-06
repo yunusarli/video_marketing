@@ -401,3 +401,13 @@ def test_saving_post_times_sets_posts_per_day_to_their_number(client, pid, servi
     assert patched["posts_per_day"] == 2
     both = client.patch(url, json={"post_times": ["08:00"], "posts_per_day": 4}).json()
     assert both["post_times"] == ["08:00"] and both["posts_per_day"] == 1
+
+
+def test_a_profile_takes_youtube_when_upload_post_has_it_connected(client, pid, services):
+    services.uploadpost.profiles["yt_only"] = ProfileInfo("yt_only", {"youtube": Account("chan")})
+    profile = make_profile(client, pid, username="yt_only")
+    assert profile["platforms"] == ["youtube"]
+
+    url = f"/api/profiles/{profile['id']}"
+    patched = client.patch(url, json={"platforms": ["youtube", "tiktok", "myspace"]}).json()
+    assert patched["platforms"] == ["tiktok", "youtube"]

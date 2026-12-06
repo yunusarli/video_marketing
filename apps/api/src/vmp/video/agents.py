@@ -99,8 +99,8 @@ def script_request(
     recent = recent_scripts(db, fmt)
     shots = "\n".join(f"- {a.filename}: {a.caption or 'no description'}" for a in screenshots)
     hook_text = hook.text if hook else "(none given: write your own opening line)"
-    system = f"""You write the script for one short vertical video (TikTok and Instagram Reels)
-that markets a mobile app. You work inside a fixed format: stay within it.
+    system = f"""You write the script for one short vertical video (TikTok, Instagram Reels,
+YouTube Shorts) that markets a mobile app. You work inside a fixed format: stay within it.
 
 {HOUSE_RULES}
 What to produce, by calling `submit_script` exactly once:
@@ -230,9 +230,9 @@ def review_request(
     listing = "\n".join(f"- {f.relative_to(folder).as_posix()}" for f in frames)
     project = db.get(m.Project, video.project_id)
     app_name = project.name if project else ""
-    system = f"""You review a rendered marketing video before it is posted to TikTok and
-Instagram. Nobody will look at it after you. Look at every frame listed below with the Read
-tool, then call `submit_review` exactly once.
+    system = f"""You review a rendered marketing video before it is posted to TikTok,
+Instagram and YouTube. Nobody will look at it after you. Look at every frame listed below with
+the Read tool, then call `submit_review` exactly once.
 
 Fail the video only for real problems a viewer would notice:
 - Text that is cut off, runs off the screen, overlaps other text or an image, or is too small

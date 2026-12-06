@@ -17,7 +17,7 @@ from vmp.video import publish
 
 router = APIRouter(prefix="/api", tags=["profiles"])
 
-PLATFORMS = ("instagram", "tiktok")
+PLATFORMS = ("instagram", "tiktok", "youtube")
 
 
 def _check_times(value: list[str] | None) -> list[str] | None:
@@ -144,7 +144,7 @@ def create_profile(body: ProfileIn, project: ProjectDep, db: Db):
         timezone=body.timezone or scheduler.timezone_for_country(country),
         posts_per_day=body.posts_per_day,
         post_times=body.post_times or scheduler.default_post_times(body.posts_per_day),
-        platforms=connected or list(PLATFORMS),
+        platforms=connected or ["instagram", "tiktok"],
         test_slot_share=max(2, body.test_slot_share),
         voice_id=body.voice_id,
     )
@@ -172,7 +172,7 @@ def update_profile(body: ProfilePatch, profile: ProfileDep, db: Db):
     if "platforms" in values:
         values["platforms"] = [p for p in PLATFORMS if p in values["platforms"]]
         if not values["platforms"]:
-            raise HTTPException(422, "Choose at least one of: instagram, tiktok")
+            raise HTTPException(422, f"Choose at least one of: {', '.join(PLATFORMS)}")
     if "country" in values:
         values["country"] = values["country"].strip().upper()[:2]
     if "test_slot_share" in values:

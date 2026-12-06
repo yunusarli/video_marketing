@@ -6,6 +6,7 @@ See docs/integrations.md.
 
 from dataclasses import dataclass, field
 from datetime import datetime
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -105,6 +106,21 @@ def normalize_metrics(platform: str, raw: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+# Sending the file itself takes as long as the upload does.
+FILE_TIMEOUT = 600.0
+YOUTUBE_TITLE_LIMIT = 100
+
+
+def youtube_title(caption: str) -> str:
+    """A YouTube title from a caption: its first line, without hashtags, within the limit."""
+    lines = [line.strip() for line in caption.splitlines() if line.strip()]
+    words = [w for w in (lines[0] if lines else "").split() if not w.startswith("#")]
+    title = " ".join(words) or "Video"
+    if len(title) > YOUTUBE_TITLE_LIMIT:
+        title = title[: YOUTUBE_TITLE_LIMIT - 1].rstrip() + "…"
+    return title
+
+
 class UploadPostClient:
     def __init__(
         self,
@@ -166,16 +182,18 @@ class UploadPostClient:
         *,
         user: str,
         platforms: list[str],
-        video_url: str,
         caption: str,
+        video_url: str = "",
+        video_file: Path | None = None,
         scheduled_at: datetime | None = None,
         timezone: str = "UTC",
         is_ai_generated: bool = False,
         idempotency_key: str | None = None,
     ) -> UploadResult:
-        fields: list[tuple[str, tuple[None, str]]] = [
+        if video_file is None and not video_url:
+            raise UploadPostError("An upload needs the video's link or its file")
+        fields: list[tuple[str, Any]] = [
             ("user", (None, user)),
-            ("video", (None, video_url)),
             ("title", (None, caption)),
             ("description", (None, caption)),
             ("async_upload", (None, "true")),
@@ -186,8 +204,18 @@ class UploadPostClient:
             fields.append(("timezone", (None, timezone)))
         if is_ai_generated:
             fields.append(("is_ai_generated", (None, "true")))
+        if "youtube" in platforms:
+            fields.append(("youtube_title", (None, youtube_title(caption))))
         headers = {"Idempotency-Key": idempotency_key} if idempotency_key else {}
-        body = self._request("POST", "/api/upload", files=fields, headers=headers)
+        if video_file is None:
+            fields.append(("video", (None, video_url)))
+            body = self._request("POST", "/api/upload", files=fields, headers=headers)
+        else:
+            with video_file.open("rb") as handle:
+                fields.append(("video", (video_file.name, handle, "video/mp4")))
+                body = self._request(
+                    "POST", "/api/upload", files=fields, headers=headers, timeout=FILE_TIMEOUT
+                )
         request_id = str(body.get("request_id") or "")
         job_id = str(body.get("job_id") or "")
         if not request_id and not job_id:

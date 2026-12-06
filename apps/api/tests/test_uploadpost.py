@@ -265,3 +265,65 @@ def test_error_message_falls_back_to_the_body_text():
         client_with(handler).get_status("r")
     assert "upstream exploded" in str(excinfo.value)
     assert json.dumps({"ok": True})  # keep json imported for readability of fixtures above
+
+
+def test_upload_can_send_the_video_file_itself(tmp_path):
+    path = tmp_path / "v.mp4"
+    path.write_bytes(b"real-video-bytes")
+    seen = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["body"] = request.content
+        return httpx.Response(200, json={"success": True, "request_id": "req-3"})
+
+    client_with(handler).upload_video(user="u", platforms=["tiktok"], video_file=path, caption="c")
+
+    assert b'name="video"; filename="v.mp4"' in seen["body"]
+    assert b"real-video-bytes" in seen["body"]
+    assert b"video/mp4" in seen["body"]
+
+
+def test_upload_needs_a_link_or_a_file():
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise AssertionError("nothing should be sent")
+
+    with pytest.raises(UploadPostError):
+        client_with(handler).upload_video(user="u", platforms=["tiktok"], caption="c")
+
+
+def test_a_youtube_upload_gets_a_title_of_at_most_100_characters():
+    seen = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["body"] = request.content.decode()
+        return httpx.Response(200, json={"success": True, "request_id": "req-4"})
+
+    first_line = "Stop texting like this. " + "Really " * 20
+    client_with(handler).upload_video(
+        user="u",
+        platforms=["youtube"],
+        video_url="https://x/v.mp4",
+        caption=f"{first_line.strip()}\nSecond line #dating",
+    )
+
+    title = seen["body"].split('name="youtube_title"')[1].split("\r\n")[2]
+    assert title.startswith("Stop texting like this.")
+    assert len(title) <= 100
+    assert "Second line" not in title
+
+
+def test_other_platforms_get_no_youtube_title():
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert "youtube_title" not in request.content.decode()
+        return httpx.Response(200, json={"success": True, "request_id": "req-5"})
+
+    client_with(handler).upload_video(
+        user="u", platforms=["tiktok"], video_url="https://x/v.mp4", caption="c"
+    )
+
+
+def test_a_caption_of_only_hashtags_gives_a_plain_youtube_title():
+    from vmp.clients.uploadpost import youtube_title
+
+    assert youtube_title("#dating #texting") == "Video"
+    assert youtube_title("Stop texting like this #dating\nMore") == "Stop texting like this"

@@ -17,6 +17,7 @@ class Storage(Protocol):
     def delete(self, key: str) -> None: ...
     def exists(self, key: str) -> bool: ...
     def url(self, key: str, expires: timedelta = timedelta(hours=12)) -> str: ...
+    def local_path(self, key: str) -> Path | None: ...
 
 
 def _safe_key(key: str) -> str:
@@ -50,6 +51,11 @@ class LocalStorage:
 
     def exists(self, key: str) -> bool:
         return self.path(key).is_file()
+
+    def local_path(self, key: str) -> Path | None:
+        """Where the file is on this machine, when it is."""
+        path = self.path(key)
+        return path if path.is_file() else None
 
     def url(self, key: str, expires: timedelta = timedelta(hours=12)) -> str:
         key = _safe_key(key)
@@ -88,6 +94,9 @@ class GcsStorage:
         return self.bucket.blob(_safe_key(key)).generate_signed_url(
             version="v4", expiration=expires, method="GET", **self._signing()
         )
+
+    def local_path(self, key: str) -> Path | None:
+        return None
 
     def _signing(self) -> dict[str, Any]:
         """Extra arguments for signing a link.

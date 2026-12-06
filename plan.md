@@ -4,7 +4,7 @@
 
 ## 1. Goal
 
-Bring outside customers to the apps we publish on Google Play and the App Store, by automatically producing and publishing TikTok and Instagram Reels videos for each app.
+Bring outside customers to the apps we publish on Google Play and the App Store, by automatically producing and publishing TikTok, Instagram Reels and YouTube Shorts videos for each app.
 
 The platform researches what works in each app's niche, produces code-rendered videos in formats chosen from that research, publishes them daily on connected accounts, and every week measures the results, drops the formats that lose and tests new ones.
 
@@ -21,7 +21,7 @@ The platform researches what works in each app's niche, produces code-rendered v
 | Term | Meaning |
 | --- | --- |
 | **Project** | One app (for example "Amora AI dating"). The root of everything. |
-| **Profile** | One upload-post user profile: an Instagram + TikTok account pair. A project has many profiles. |
+| **Profile** | One upload-post user profile: its connected TikTok, Instagram and YouTube accounts, or any of them. A project has many profiles. |
 | **Format** | The shape a video takes: educational, ad-style, story and so on. A profile runs several formats in parallel. |
 | **Hook** | The opening line or moment of a video. A format has many hooks. |
 | **Template** | The rendering code for one format on one profile, written by the video agent. |
@@ -79,7 +79,7 @@ The owner can also paste links to videos or accounts into any research chat.
 
 ### 4.2 Set up a profile
 
-1. The owner creates the TikTok and Instagram accounts by hand, sets the bio link to the app, and connects both accounts to a profile in upload-post.
+1. The owner creates the TikTok, Instagram and YouTube accounts by hand, sets the bio link to the app, and connects them to a profile in upload-post. A profile posts to the accounts that are connected.
 2. In the platform, the owner adds that profile to the project by entering its upload-post username, and sets its country and posts per day. The username is the key upload-post uses to tell profiles apart, and it is what our platform passes on every publishing and analytics call. Creating profiles and connecting accounts is done by hand in upload-post, not by our code.
 3. The format research agent researches formats for this profile, using the project's competitor research and the list of formats other profiles already use. It proposes candidates with real example videos.
 4. The owner discusses them in chat. Each agreed format is handed over to a hook research agent and a video agent.
@@ -129,7 +129,7 @@ Every Sunday the analytics agent runs for each profile:
 - Videos are code-rendered. The video agent writes the code, the way Claude Code would.
 - **Template plus variation:** one template per format per profile, written during the fine-tune chat. Daily runs feed new content into it, and the agent may make small code variations per video.
 - Templates are versioned. Each video records the template version it was rendered with, so a bad variation can be traced and rolled back.
-- Output is vertical 9:16 video suitable for both TikTok and Reels.
+- Output is vertical 9:16 video suitable for TikTok, Reels and Shorts.
 
 ### 5.2 Assets
 
@@ -211,14 +211,15 @@ Secrets live in a `.env` file at the repository root, which is never committed. 
 ### 6.4 upload-post integration
 
 - **Profiles:** the owner creates each profile and connects its accounts by hand in upload-post, then enters the profile's username in our platform. Our code never creates profiles or connects accounts. It only reads the profile through the API, to check that the username exists when it is entered and to raise a dashboard notice when an account needs to be reconnected.
-- **Publishing:** one upload call per video, naming the profile and the platforms. The video can be passed as a public URL, so a rendered file in the bucket is handed over as a signed link. Instagram posts are Reels by default. Hashtags go inside the caption.
+- **Publishing:** one upload call per video, naming the profile and the platforms. The video can be passed as a public URL or as the file itself: a rendered file in the bucket is handed over as a signed link, and a file on the machine's own disk is uploaded directly. Instagram posts are Reels by default. A YouTube post gets its title from the first line of the caption. Hashtags go inside the caption.
 - **Scheduling:** the upload call accepts a future date and a time zone, and scheduled posts can be listed, edited and cancelled. The platform can therefore hand a finished video to upload-post with its slot time and does not need to hold it until the minute of posting.
-- **AI-content label:** set on both platforms through one flag (`is_ai_generated`).
+- **AI-content label:** set on every platform through one flag (`is_ai_generated`).
 - **Per-post metrics, TikTok:** views, likes, comments, shares, reach, new followers, profile views, completion rate, average watch time and a retention curve.
 - **Per-post metrics, Instagram:** views, reach, likes, comments, shares, saves, and when Meta reports them, profile activity and Reels skip rate.
+- **Per-post metrics, YouTube:** views, likes and comments.
 - **Collecting metrics:** each upload returns a request ID, and the platform's own post ID follows shortly after. Both are stored per post, and the platform queries each post's metrics itself on a schedule.
 
-**Ranking metrics:** formats are ranked on views per video on both platforms, plus completion rate on TikTok and skip rate on Instagram where available. The call-to-action comparison uses TikTok's per-post profile views and Instagram's profile activity.
+**Ranking metrics:** formats are ranked on views per video on every platform the profile posts to, plus completion rate on TikTok and skip rate on Instagram where available. The call-to-action comparison uses TikTok's per-post profile views and Instagram's profile activity.
 
 ### 6.5 Data model
 

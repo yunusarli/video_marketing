@@ -463,10 +463,10 @@ def test_a_slot_whose_video_is_hours_late_is_dropped_not_posted(db, profile, fmt
 def test_an_unexpected_error_is_retried_then_the_slot_is_skipped(db, profile, fmt, services):
     services.runner.on("scriptwriter", SUBMIT).on("reviewer", PASS)
 
-    def broken_url(key, expires=None):
+    def broken_lookup(key):
         raise OSError("signing failed")
 
-    services.storage.url = broken_url
+    services.storage.local_path = broken_lookup
     _, payload = slot_payload(profile)
     job = enqueue(db, "produce_slot", payload, max_attempts=2)
 

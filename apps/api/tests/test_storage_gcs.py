@@ -93,3 +93,7 @@ def test_on_a_vm_links_are_signed_through_the_service_account():
     signed = client.the_bucket.signed[0]
     assert signed["service_account_email"] == "vmp@project.iam.gserviceaccount.com"
     assert signed["access_token"] == "fresh-token"
+
+
+def test_a_bucket_has_no_local_path_for_a_file():
+    assert GcsStorage("bucket", client=FakeClient(KeyCredentials())).local_path("k.mp4") is None

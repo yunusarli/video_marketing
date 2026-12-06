@@ -135,8 +135,8 @@ export function ProjectProfiles({ projectId }: { projectId: string }) {
         )}
         {profiles?.length === 0 && (
           <EmptyState title="No profiles yet" className="m-4">
-            Create the profile in upload-post and connect its TikTok and Instagram accounts there,
-            then add it here by its username.
+            Create the profile in upload-post and connect its TikTok, Instagram or YouTube accounts
+            there, then add it here by its username.
           </EmptyState>
         )}
         {profiles && profiles.length > 0 && (

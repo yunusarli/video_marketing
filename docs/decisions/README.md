@@ -23,3 +23,4 @@ One record per durable architectural choice. Create new ones with `/adr`, from `
 | [0013](0013-agent-runner-boundary.md) | Agents sit behind an AgentRunner boundary and return results through tools | accepted |
 | [0014](0014-template-workspace-and-versions.md) | Templates live in profile workspaces as versioned folders | accepted |
 | [0015](0015-research-services.md) | Apify for scraping, yt-dlp for downloads, ElevenLabs for transcripts | accepted |
+| [0016](0016-youtube-and-direct-upload.md) | YouTube Shorts as a third platform; local files are uploaded directly | accepted |

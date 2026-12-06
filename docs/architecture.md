@@ -132,7 +132,7 @@ Handlers receive `_attempt` and `_max_attempts` with the payload, so a handler k
 4. The current template version is copied into the video folder. Every few videos the video agent makes a small variation there.
 5. Render with Remotion. A render error goes to the video agent once.
 6. Technical checks (ffprobe), then the reviewer looks at extracted frames → `submit_review`. On failure the problems go to the video agent, which fixes its template copy or asks for a new script. A fix that would recur becomes the format's next template version.
-7. The file is saved to storage. `produce_slot` then hands a signed URL to upload-post with the slot time (or at once when the slot has just passed), stores the request ID and enqueues `check_post_status`.
+7. The file is saved to storage. `produce_slot` then hands the video to upload-post (the file itself from local storage, a signed URL from a bucket) with the slot time (or at once when the slot has just passed), stores the request ID and enqueues `check_post_status`.
 
 ## Weekly loop (`analytics/weekly.py`)
 

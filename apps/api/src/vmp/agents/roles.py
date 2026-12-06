@@ -42,8 +42,8 @@ WEB = ["WebSearch", "WebFetch"]
 
 HOUSE_RULES = """
 How you work:
-- You are one agent in a platform that makes short marketing videos (TikTok, Instagram Reels)
-  for mobile apps. The owner is the only person you talk to. Write in plain English.
+- You are one agent in a platform that makes short marketing videos (TikTok, Instagram Reels,
+  YouTube Shorts) for mobile apps. The owner is the only person you talk to. Write in plain English.
 - Save every result with your tools. What you only say in chat is lost to the other agents.
 - Be concrete and brief. Prefer evidence (a real video, a number, a link) to general advice.
 - Never invent sources, numbers or links. If you could not find something, say so.
