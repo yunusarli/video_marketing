@@ -79,9 +79,16 @@ def sample_props(db: Session, fmt: m.Format, services: Services) -> dict[str, An
 
 
 def render_stills(
-    fmt: m.Format, props: dict[str, Any], seconds: list[float], services: Services
+    fmt: m.Format,
+    props: dict[str, Any],
+    seconds: list[float],
+    services: Services,
+    public: Path | None = None,
 ) -> list[Path]:
-    """Render one still per moment. Raises RenderError when the template does not compile."""
+    """Render one still per moment. Raises RenderError when the template does not compile.
+
+    `public` is the folder the props' files are in, when they are not the preview's own.
+    """
     folder = preview_dir(fmt)
     folder.mkdir(parents=True, exist_ok=True)
     for old in folder.glob("preview-*.png"):
@@ -92,7 +99,7 @@ def render_stills(
         moment = max(0.0, min(float(moment), total))
         out = folder / f"preview-at-{moment:.1f}s.png"
         services.renderer.still(
-            ws.template_dir(fmt), props, folder / "public", out, round(moment * FPS)
+            ws.template_dir(fmt), props, public or folder / "public", out, round(moment * FPS)
         )
         stills.append(out)
     return stills

@@ -278,3 +278,46 @@ async def test_the_video_agent_is_told_how_its_latest_videos_stand(db, fmt, serv
 
     assert "The clock runs backwards" in request.system_prompt
     assert "list_videos" in request.system_prompt
+
+
+async def test_preview_frames_are_named_as_the_agent_reads_them(db, fmt, services):
+    is_error, text = await call(db, fmt, "render_preview", {"at_seconds": [1]})
+
+    assert not is_error, text
+    [name] = json.loads(text)["frames"]
+    assert name.startswith("../preview/")
+    assert (ws.template_dir(fmt) / name).resolve().is_file()
+
+
+async def test_a_preview_can_use_a_real_videos_script_and_timing(db, fmt, services):
+    video = add_video(db, fmt, is_sample=True, status="failed")
+    folder = ws.video_dir(video)
+    folder.mkdir(parents=True)
+    props = {"durationSeconds": 38.0, "script": "Josie is busy until nine.", "hook": "Busy"}
+    (folder / "out.props.json").write_text(json.dumps(props), encoding="utf-8")
+
+    is_error, text = await call(
+        db,
+        fmt,
+        "render_preview",
+        {"video_id": str(video.id), "at_seconds": [1, 5, 10, 15, 20, 25, 30, 37]},
+    )
+
+    assert not is_error, text
+    body = json.loads(text)
+    assert len(body["frames"]) == 8
+    assert "preview-at-37.0s.png" in body["frames"][-1]
+    stills = [c for c in services.renderer.calls if "still" in c]
+    assert stills[-1]["props"] == props
+    assert stills[-1]["frame"] == 37 * 30
+    assert stills[-1]["public"] == folder / "public"
+    assert stills[-1]["template"] == ws.template_dir(fmt)
+
+
+async def test_a_preview_of_a_video_that_was_never_rendered_says_so(db, fmt, services):
+    video = add_video(db, fmt, is_sample=True)
+
+    is_error, text = await call(db, fmt, "render_preview", {"video_id": str(video.id)})
+
+    assert is_error
+    assert "not been rendered" in text

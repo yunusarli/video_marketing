@@ -241,9 +241,12 @@ def reset_video_template(video: m.Video, fmt: m.Format) -> None:
         _copy(version_dir(fmt, video.template_version), video_dir(video) / "template")
 
 
-def promote_video_template(
+def adopt_working_template(
     db: Session, video: m.Video, fmt: m.Format, note: str
 ) -> m.TemplateVersion:
-    """Make the video's (fixed) template copy the format's template, as a new version."""
-    _copy(video_dir(video) / "template", template_dir(fmt))
-    return save_version(db, fmt, note)
+    """Save the format's working template as a version and give the video a copy of it."""
+    version = save_version(db, fmt, note)
+    video.template_version = version.number
+    reset_video_template(video, fmt)
+    db.flush()
+    return version

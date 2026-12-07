@@ -173,10 +173,12 @@ async def test_two_failed_reviews_fail_the_video_and_raise_a_notification(db, vi
     assert notice.severity == "error"
 
 
-async def test_a_recurring_fix_becomes_the_formats_template(db, video, fmt, services):
+async def test_a_fix_is_made_in_the_formats_template_and_saved_as_a_version(
+    db, video, fmt, services
+):
     def fix(request):
-        (request.cwd / "template" / "index.tsx").write_text("// fixed", encoding="utf-8")
-        return [Call("decide", {"action": "fix", "note": "Wrap long hooks", "recurring": True})]
+        (request.cwd / "index.tsx").write_text("// fixed", encoding="utf-8")
+        return [Call("decide", {"action": "fix", "note": "Wrap long hooks"})]
 
     services.runner.on("scriptwriter", SUBMIT)
     services.runner.on("reviewer", fail_review("Hook text overflows"), PASS)
@@ -188,10 +190,63 @@ async def test_a_recurring_fix_becomes_the_formats_template(db, video, fmt, serv
     fmt = db.get(m.Format, fmt.id)
     assert fmt.current_template_version == 2
     assert (ws.template_dir(fmt) / "index.tsx").read_text(encoding="utf-8") == "// fixed"
-    assert reload(db, video).template_version == 2
+    v = reload(db, video)
+    assert v.template_version == 2
+    # The second render used the fixed code.
+    assert (ws.video_dir(v) / "template" / "index.tsx").read_text(encoding="utf-8") == "// fixed"
     assert db.query(m.TemplateVersion).order_by(m.TemplateVersion.number).all()[-1].note == (
         "Wrap long hooks"
     )
+
+
+async def test_review_findings_go_into_the_formats_own_video_agent_chat(db, video, fmt, services):
+    from vmp.agents import chat
+
+    session = chat.get_or_create_session(
+        db, "video", project_id=fmt.project_id, profile_id=fmt.profile_id, format_id=fmt.id
+    )
+    session.sdk_session_id = "the-format-chat"
+    db.commit()
+    services.runner.on("scriptwriter", SUBMIT)
+    services.runner.on("reviewer", fail_review("frame-03: the caption is cut off"), PASS)
+    services.runner.on("video_fix", [Say("Wrapped it."), Call("decide", {"action": "fix"})])
+
+    assert await produce(video.id, services) == "reviewed"
+
+    fix = services.runner.requests_for("video_fix")[0]
+    # The same agent that built the template, with its memory, in its own template folder.
+    assert fix.resume == "the-format-chat"
+    assert fix.cwd == ws.template_dir(fmt)
+    assert "render_preview" in [t.name for t in fix.tools]
+    v = reload(db, video)
+    assert str(ws.video_dir(v) / "frames") in fix.prompt
+    # The owner reads the exchange in the format's chat.
+    db.expire_all()
+    messages = chat.list_messages(db, session.id)
+    assert [x.role for x in messages] == ["user", "assistant"]
+    assert "the caption is cut off" in messages[0].content
+    assert str(video.id) in messages[0].content
+    assert messages[1].content == "Wrapped it."
+
+
+async def test_a_fix_the_agent_already_saved_is_not_saved_twice(db, video, fmt, services):
+    def fix(request):
+        (request.cwd / "index.tsx").write_text("// fixed", encoding="utf-8")
+        return [
+            Call("save_template_version", {"note": "Mine"}),
+            Call("decide", {"action": "fix", "note": "Again"}),
+        ]
+
+    services.runner.on("scriptwriter", SUBMIT)
+    services.runner.on("reviewer", fail_review("Hook text overflows"), PASS)
+    services.runner.on("video_fix", fix)
+
+    await produce(video.id, services)
+
+    assert [x.note for x in db.query(m.TemplateVersion).order_by(m.TemplateVersion.number)][1:] == [
+        "Mine"
+    ]
+    assert reload(db, video).template_version == 2
 
 
 async def test_a_wrongly_sized_render_fails_review_without_asking_the_reviewer(db, video, services):
@@ -225,7 +280,7 @@ async def test_a_render_error_goes_to_the_video_agent_once(db, video, services):
     assert status == "reviewed"
     fix = services.runner.requests_for("video_fix")[0]
     assert "Module not found" in fix.prompt
-    assert "failed to render" in fix.system_prompt
+    assert "failed to render" in fix.prompt
 
 
 async def test_a_render_that_fails_twice_fails_the_video(db, video, services):
@@ -339,13 +394,27 @@ async def test_a_variation_that_breaks_the_render_is_thrown_away(
     assert "registerVideo" in restored
 
 
-async def test_the_fixing_agent_is_confined_to_the_videos_folder(db, video, services):
+async def test_the_fixing_agent_reads_the_videos_folder_and_writes_only_its_own(
+    db, video, fmt, services
+):
+    from vmp.agents.runner import check_tool_path
+
     services.runner.on("scriptwriter", SUBMIT)
     services.runner.on("reviewer", fail_review("Text is cut off"), PASS)
     services.runner.on("video_fix", [Call("decide", {"action": "fix"})])
     await produce(video.id, services)
     fix = services.runner.requests_for("video_fix")[0]
-    assert fix.allowed_roots == [ws.video_dir(reload(db, video))]
+    folder = ws.video_dir(reload(db, video))
+    assert fix.allowed_roots == [ws.template_dir(fmt), ws.format_dir(fmt) / "preview"]
+    assert folder in fix.read_only_roots
+
+    def denied(tool, path):
+        return check_tool_path(
+            tool, {"file_path": str(path)}, fix.allowed_roots, fix.cwd, fix.read_only_roots
+        )
+
+    assert denied("Read", folder / "frames" / "frame-01.jpg") is None
+    assert denied("Write", folder / "template" / "x.tsx")
     reviewer = services.runner.requests_for("reviewer")[0]
     assert reviewer.builtin_tools == ["Read"]
     assert "frame-01" in reviewer.system_prompt

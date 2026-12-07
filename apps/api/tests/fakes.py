@@ -142,7 +142,15 @@ class FakeRenderer:
         return RenderInfo(path=out, width=1080, height=1920, fps=30, frames=int(seconds * 30))
 
     def still(self, template: Path, props: dict[str, Any], public_dir: Path, out: Path, frame: int):
-        self.calls.append({"template": template, "props": props, "still": out, "frame": frame})
+        self.calls.append(
+            {
+                "template": template,
+                "props": props,
+                "public": public_dir,
+                "still": out,
+                "frame": frame,
+            }
+        )
         if self.fail_times > 0:
             self.fail_times -= 1
             raise RenderError(self.error)

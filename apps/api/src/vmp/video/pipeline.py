@@ -223,35 +223,42 @@ async def _render(folder: Path, props: dict[str, Any], services: Services) -> Pa
 async def _ask_fix(
     video_id: UUID, folder: Path, problems: list[str], services: Services, *, render_error: bool
 ) -> dict[str, Any]:
-    """Send the problems to the video agent. Returns its decision."""
+    """Tell the format's video agent, in its own chat, what went wrong. Returns its decision."""
+    from vmp.agents import chat  # the chat imports the agents' tools, which import this module
+
     box: dict[str, Any] = {}
     with session_scope() as db:
         video = db.get(m.Video, video_id)
         assert video is not None
-        fmt = db.get(m.Format, video.format_id)
-        assert fmt is not None
-        request = video_agents.fix_request(
-            db, video, fmt, folder, problems, box, render_error=render_error
+        session = chat.get_or_create_session(
+            db,
+            "video",
+            project_id=video.project_id,
+            profile_id=video.profile_id,
+            format_id=video.format_id,
         )
-    result = await run_request(services.runner, request)
+        session_id = session.id
+        text = video_agents.fix_message(video, folder, problems, render_error=render_error)
+    result = await chat.run_turn(
+        session_id, text, services.runner, adapt=video_agents.fix_adapter(folder, box)
+    )
     decision = box.get("decision")
     if decision is None:
         if result.is_error:
             raise ProductionUnavailable(f"The video agent could not respond: {result.error}")
         # No decision is treated as "start over": the safest reading.
-        return {"action": "regenerate", "note": "", "recurring": False}
+        return {"action": "regenerate", "note": ""}
     return decision
 
 
-def _promote_fix(video_id: UUID, note: str) -> None:
-    """A recurring problem is fixed in the format's template itself (plan.md 5.3)."""
+def _adopt_fix(video_id: UUID, note: str) -> None:
+    """The agent fixed the format's template: save it and render this video from it."""
     with session_scope() as db:
         video = db.get(m.Video, video_id)
         assert video is not None
         fmt = db.get(m.Format, video.format_id)
         assert fmt is not None
-        version = ws.promote_video_template(db, video, fmt, note or "Fix found during production")
-        video.template_version = version.number
+        ws.adopt_working_template(db, video, fmt, note or "Fix found during production")
 
 
 async def _render_with_recovery(
@@ -276,13 +283,11 @@ async def _render_with_recovery(
     decision = await _ask_fix(video_id, folder, [error], services, render_error=True)
     if decision["action"] != "fix":
         raise ProductionError(f"The render failed and was not fixed: {error[:1500]}")
+    _adopt_fix(video_id, decision["note"])
     try:
-        out = await _render(folder, props, services)
+        return await _render(folder, props, services)
     except RenderError as again:
         raise ProductionError(f"The render failed twice: {str(again)[:1500]}") from again
-    if decision["recurring"]:
-        _promote_fix(video_id, decision["note"])
-    return out
 
 
 async def _produce(video_id: UUID, services: Services) -> None:
@@ -358,8 +363,7 @@ async def _produce(video_id: UUID, services: Services) -> None:
             break
         decision = await _ask_fix(video_id, folder, review.problems, services, render_error=False)
         if decision["action"] == "fix":
-            if decision["recurring"]:
-                _promote_fix(video_id, decision["note"])
+            _adopt_fix(video_id, decision["note"])
         else:
             need_script = True
             feedback = review.problems

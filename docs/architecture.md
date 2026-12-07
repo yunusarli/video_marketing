@@ -85,7 +85,7 @@ Production also runs agents that are not chats (`video/agents.py`), each returni
 | `scriptwriter` | Script, on-screen text, caption and hashtags for one video | `submit_script` |
 | `video_variation` | A small change to the video's own copy of the template | file edits |
 | `reviewer` | Looks at frames of the rendered video (read only) | `submit_review` |
-| `video_fix` | After a failed render or review: fixes the template copy, or asks for a new script | `decide` |
+| `video_fix` | After a failed render or review: a turn in the format's own video agent chat, which fixes the format's template or asks for a new script | the video agent's tools and `decide` |
 
 A profile's agents read the project's findings and their own profile's, never another profile's. The format research agent learns only the names and statuses of the other profiles' formats.
 

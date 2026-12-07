@@ -773,7 +773,9 @@ def test_the_agents_that_make_the_videos_read_the_copy_too(
     requests = {
         "scriptwriter": video_agents.script_request(db, video, fmt, None, [], {}),
         "video_variation": video_agents.variation_request(db, video, fmt, work),
-        "video_fix": video_agents.fix_request(db, video, fmt, work, ["Text overflows"], {}),
+        "video_fix": video_agents.fix_adapter(work, {})(
+            build_request(db, "video", Scope(project.id, profile.id, fmt.id), "Text overflows")
+        ),
         "reviewer": video_agents.review_request(db, video, fmt, work, [], {}),
     }
 

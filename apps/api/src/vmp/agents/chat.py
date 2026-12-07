@@ -1,6 +1,6 @@
 """Chat sessions with agents: persistence, resuming, and running a turn."""
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass, field
 from datetime import timedelta
 from typing import Any
@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from vmp import models as m
 from vmp.agents.roles import ROLES, Scope, build_request
-from vmp.agents.runner import AgentRunner
+from vmp.agents.runner import AgentRequest, AgentRunner
 from vmp.db import session_scope
 from vmp.notifications import notify_project, resolve
 
@@ -93,10 +93,20 @@ class TurnResult:
         return any(c["tool"] == tool and not c.get("is_error") for c in self.tool_calls)
 
 
+Adapt = Callable[[AgentRequest], AgentRequest]
+
+
 async def send(
-    session_id: UUID, text: str, runner: AgentRunner, *, store_user_message: bool = True
+    session_id: UUID,
+    text: str,
+    runner: AgentRunner,
+    *,
+    store_user_message: bool = True,
+    adapt: Adapt | None = None,
 ) -> AsyncIterator[dict[str, Any]]:
     """Run one turn of a chat. Yields events as dicts and stores both sides of the turn.
+
+    `adapt` changes the request of this one turn, for a turn that needs an extra tool.
 
     Never raises: failures are yielded as `error` events, stored, and raised as notifications.
     """
@@ -121,6 +131,8 @@ async def send(
         try:
             with session_scope() as db:
                 request = build_request(db, role, scope, text, resume=resume_id)
+            if adapt is not None:
+                request = adapt(request)
             async for event in runner.run(request):
                 if event.type == "error" and event.error_kind == "session_not_found":
                     lost_session = True
@@ -134,7 +146,8 @@ async def send(
                 elif event.type == "tool_use":
                     tool_events.append({"tool": event.tool, "input": event.input})
                 elif event.type == "tool_result":
-                    for call in reversed(tool_events):
+                    # Calls made side by side answer in the order they were made.
+                    for call in tool_events:
                         if call["tool"] == event.tool and "result" not in call:
                             call["result"] = event.text
                             call["is_error"] = event.is_error
@@ -184,17 +197,19 @@ async def send(
             )
 
 
-async def run_turn(session_id: UUID, text: str, runner: AgentRunner) -> TurnResult:
+async def run_turn(
+    session_id: UUID, text: str, runner: AgentRunner, *, adapt: Adapt | None = None
+) -> TurnResult:
     """Run a turn to the end, for background work. Returns what the agent said and did."""
     result = TurnResult()
     texts: list[str] = []
-    async for event in send(session_id, text, runner):
+    async for event in send(session_id, text, runner, adapt=adapt):
         if event["type"] == "text":
             texts.append(event["text"])
         elif event["type"] == "tool_use":
             result.tool_calls.append({"tool": event["tool"], "input": event.get("input", {})})
         elif event["type"] == "tool_result":
-            for call in reversed(result.tool_calls):
+            for call in result.tool_calls:
                 if call["tool"] == event.get("tool") and "is_error" not in call:
                     call["is_error"] = bool(event.get("is_error"))
                     call["result"] = event.get("text", "")

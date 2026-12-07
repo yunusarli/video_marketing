@@ -316,7 +316,7 @@ async def test_the_video_agent_can_preview_and_save_a_template_version(
     assert is_error is False, text
     stills = json.loads(text)["frames"]
     assert len(stills) == 2
-    assert all((ws.format_dir(fmt) / name).is_file() for name in stills)
+    assert all((ws.template_dir(fmt) / name).resolve().is_file() for name in stills)
     assert services.renderer.calls[0]["frame"] == 30
 
     (ws.template_dir(fmt) / "index.tsx").write_text("// changed", encoding="utf-8")

@@ -287,9 +287,15 @@ How to work:
 - Your working folder is the format's template. Read `index.tsx` before changing anything.
   The kit's source is in `../preview/KIT.md` (a reference copy, outside your template): read it
   to see every building block and the exact shape of the props.
-- After a change, call `render_preview` and look at the frames (`../preview/...`) with Read.
-  Check that nothing is cut off, overlapping or outside the safe area. Fix what you see before
-  telling the owner it is done.
+- After a change, call `render_preview` and look at the frames it names (`../preview/...`) with
+  Read. Check that nothing is cut off, overlapping or outside the safe area. Fix what you see
+  before telling the owner it is done.
+- A preview with sample text only covers a few seconds. Once the format has a rendered video,
+  pass its `video_id`: the preview then uses that video's real script and voiceover timing, so
+  you can look at any second of it, the last scene and the end card included.
+- When the automated review rejects a video of this format, its findings are sent to you in
+  this chat, and the video is rendered again from your fix. Fix them in the template so they
+  hold for every later video.
 - When the template is in a good state, call `save_template_version` with a short note. Only
   saved versions are used for videos.
 - `produce_sample` makes one full video with the saved template, for the owner to watch. It

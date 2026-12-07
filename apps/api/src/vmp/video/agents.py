@@ -1,10 +1,12 @@
 """Agent requests used by production: script, variation, review and fixes.
 
-These are one-off runs, not chats. Each returns its result through a tool that fills a
-`box` dictionary owned by the caller.
+The script, the variation and the review are one-off runs. A fix is a turn in the format's own
+video agent chat, so the agent that built the template answers with its memory. Each returns
+its result through a tool that fills a `box` dictionary owned by the caller.
 """
 
 import json
+from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -286,69 +288,63 @@ Frames, in order (the file name gives the time):
     return repo_access.attach(db, video.project_id, request)
 
 
-def fix_request(
-    db: Session,
-    video: m.Video,
-    fmt: m.Format,
-    folder: Path,
-    problems: list[str],
-    box: dict[str, Any],
-    *,
-    render_error: bool = False,
-) -> AgentRequest:
-    async def decide(args: dict[str, Any]) -> str:
-        action = args["action"]
-        if action not in ("fix", "regenerate"):
-            raise ToolError('action must be "fix" or "regenerate"')
-        box["decision"] = {
-            "action": action,
-            "note": str(args.get("note", "")),
-            "recurring": bool(args.get("recurring", False)),
-        }
-        return "Decision recorded."
+def fix_message(
+    video: m.Video, folder: Path, problems: list[str], *, render_error: bool = False
+) -> str:
+    """What the format's video agent is told, in its own chat, about a video that went wrong."""
+    kind = "sample video" if video.is_sample else "video"
+    what = "failed to render" if render_error else "was rejected by the automated review"
+    heading = "The render failed with this error:" if render_error else "The review found:"
+    found = "\n".join(f"- {p}" for p in problems)
+    seen = "" if render_error else f"The frames the reviewer looked at are in {folder / 'frames'}. "
+    return f"""The {kind} {video.id}, made with template version {video.template_version}, {what}.
 
-    what = "failed to render" if render_error else "was rejected in review"
-    system = f"""You are the video agent. You own the rendering template of one video format.
-A video you produced {what}. Decide how to respond, act, then call `decide` exactly once.
+{heading}
+{found}
 
-Your two options:
-- "fix": the problem is in the template code (text overflowing, an element covering another,
-  a broken import, a wrong layout). Edit the files in `template/` in this folder, which is this
-  video's own copy, so that the problem is gone. The video is then rendered again with the
-  same script and voiceover.
-- "regenerate": the problem is in the idea or the script itself (a risky claim, the wrong app
-  name in the text, content that cannot be saved by layout). Change nothing; a new script is
-  written and the video is produced again.
+{seen}The exact props it was rendered with are in {folder / "out.props.json"}. You can read
+both; `render_preview` with this `video_id` renders your template with that same script and
+voiceover timing, at any second of the video.
 
-Set `recurring` to true when a code problem would show up in every future video of this
-format. Your fix then becomes the format's template for all later videos.
-
-{TEMPLATE_RULES}
-You can look at the rendered frames in `frames/`, the props in `out.props.json`, and the
-source of the kit in `KIT.md` (a reference copy).
-
-{format_brief(fmt)}
+Respond now, then call `decide` exactly once:
+- "fix": the problem is in the template code. Fix it in your template folder, in a way that
+  holds for every later video of this format, and check it with `render_preview`. The video is
+  then rendered again with the same script and voiceover and reviewed again. Do not call
+  `produce_sample`.
+- "regenerate": the problem is in the idea or the script itself (a risky claim, a wrong app
+  name in the text). Change nothing; a new script is written and the video is produced again.
+Nobody is in this chat right now, so do not ask questions; decide yourself.
 
 Script (voiceover):
 {video.script}
 """
-    heading = "The render failed with this error:" if render_error else "The review found:"
-    prompt = heading + "\n" + "\n".join(f"- {p}" for p in problems)
-    request = AgentRequest(
-        role="video_fix",
-        prompt=prompt,
-        system_prompt=system,
-        builtin_tools=FILE_TOOLS,
-        cwd=folder,
-        allowed_roots=[folder],
-        tools=[
-            ToolSpec(
-                "decide",
-                "Record how you responded to the problem.",
-                obj({"action": STR, "note": STR, "recurring": BOOL}, ["action"]),
-                decide,
-            )
-        ],
-        max_turns=30,
-    )
-    return repo_access.attach(db, video.project_id, request)
+
+
+def fix_adapter(folder: Path, box: dict[str, Any]) -> Callable[[AgentRequest], AgentRequest]:
+    """Turns a turn of the format's video chat into a fixing turn: `decide`, and the video's
+    folder to read."""
+
+    async def decide(args: dict[str, Any]) -> str:
+        action = args["action"]
+        if action not in ("fix", "regenerate"):
+            raise ToolError('action must be "fix" or "regenerate"')
+        box["decision"] = {"action": action, "note": str(args.get("note", ""))}
+        return "Decision recorded."
+
+    def adapt(request: AgentRequest) -> AgentRequest:
+        return replace(
+            request,
+            role="video_fix",
+            tools=[
+                *request.tools,
+                ToolSpec(
+                    "decide",
+                    "Record how you responded to the problem with the video.",
+                    obj({"action": STR, "note": STR}, ["action"]),
+                    decide,
+                ),
+            ],
+            read_only_roots=[*request.read_only_roots, folder],
+        )
+
+    return adapt

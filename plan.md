@@ -153,12 +153,12 @@ After rendering, a reviewer step extracts frames and checks:
 - The app name and call to action are correct.
 - Nothing off-brand or risky in the script.
 
-When the reviewer catches something, it reports the specific problems back to the video agent, with the affected frames. The video agent then decides between two responses:
+When the reviewer catches something, it reports the specific problems back to the format's video agent, in that agent's own chat, with the affected frames. The agent that built the template answers with everything it already knows about it, and the owner can read the exchange there. The video agent then decides between two responses:
 
-- **Fix:** correct the issue in the code or content and render again, for example when text overflows or a caption covers a screenshot.
+- **Fix:** correct the issue in the format's template and render the same script and voiceover again, for example when text overflows or a caption covers a screenshot. The fix is saved as a new template version, so it holds for later videos too.
 - **Regenerate:** discard the video and produce a new one, when the problem is in the idea or script itself.
 
-The new result goes through the review again. After two failed attempts the slot is skipped and flagged on the dashboard, in line with the retry-then-skip rule. If the same problem keeps recurring, the video agent fixes it in the template itself, so it stops appearing in later videos.
+The new result goes through the review again. After two failed attempts the slot is skipped and flagged on the dashboard, in line with the retry-then-skip rule.
 
 Videos that use AI-generated images get the platform's AI-content label set automatically (section 6.4).
 

@@ -82,19 +82,20 @@ def test_restoring_a_version_rolls_the_template_back(db, fmt):
     assert "registerVideo" in (folder / "index.tsx").read_text(encoding="utf-8")
 
 
-def test_a_fix_made_in_a_video_copy_can_become_the_formats_template(db, fmt):
+def test_a_video_copy_can_be_refreshed_from_a_newer_version(db, fmt):
     ws.ensure_template(fmt)
     ws.save_version(db, fmt)
     video = m.Video(project_id=fmt.project_id, profile_id=fmt.profile_id, format_id=fmt.id)
     db.add(video)
     db.flush()
     folder = ws.prepare_video_dir(db, video, fmt)
-    (folder / "template" / "index.tsx").write_text("// fixed overflow", encoding="utf-8")
+    (ws.template_dir(fmt) / "index.tsx").write_text("// fixed overflow", encoding="utf-8")
 
-    version = ws.promote_video_template(db, video, fmt, "Fix text overflow")
+    version = ws.adopt_working_template(db, video, fmt, "Fix text overflow")
 
     assert version.number == 2
-    assert (ws.template_dir(fmt) / "index.tsx").read_text(encoding="utf-8") == "// fixed overflow"
+    assert video.template_version == 2
+    assert (folder / "template" / "index.tsx").read_text(encoding="utf-8") == "// fixed overflow"
 
 
 def test_two_profiles_have_separate_folders(db, project, profile, fmt):

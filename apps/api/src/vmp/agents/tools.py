@@ -484,6 +484,8 @@ def hook_tools(scope: Scope, source: str) -> list[ToolSpec]:
 
 def video_tools(scope: Scope) -> list[ToolSpec]:
     import asyncio
+    import json
+    from pathlib import Path
 
     from sqlalchemy import select
 
@@ -503,27 +505,43 @@ def video_tools(scope: Scope) -> list[ToolSpec]:
 
     async def render_preview(args: dict[str, Any]) -> str:
         services = get_services()
+        public: Path | None = None
         with session_scope() as db:
             fmt = _format(db)
             ws.ensure_template(fmt)
-            props = preview.sample_props(db, fmt, services)
+            if args.get("video_id"):
+                folder = ws.video_dir(_own_video(db, fmt, args["video_id"]))
+                props_file = folder / "out.props.json"
+                if not props_file.is_file():
+                    raise ToolError(
+                        "That video has not been rendered yet, so it has no script and timing "
+                        "to preview with. Leave `video_id` out to preview with sample text."
+                    )
+                props = json.loads(props_file.read_text(encoding="utf-8"))
+                public = folder / "public"
+                using = "that video's script, voiceover timing and images"
+            else:
+                props = preview.sample_props(db, fmt, services)
+                using = "sample text; pass `video_id` to preview a real video's script"
             db.expunge(fmt)
-        total = float(props["durationSeconds"])
-        moments = [float(x) for x in args.get("at_seconds") or []][:6] or [
+        total = float(props.get("durationSeconds") or 1)
+        moments = [float(x) for x in args.get("at_seconds") or []][:10] or [
             0.5,
             round(total * 0.4, 1),
             round(total * 0.9, 1),
         ]
         try:
-            stills = await asyncio.to_thread(preview.render_stills, fmt, props, moments, services)
+            stills = await asyncio.to_thread(
+                preview.render_stills, fmt, props, moments, services, public
+            )
         except RenderError as exc:
             raise ToolError(f"The template does not render:\n{exc}") from exc
-        base = ws.format_dir(fmt)
         return _json(
             {
-                "frames": [s.relative_to(base).as_posix() for s in stills],
-                "note": "The frames are in the format folder, one level above the template "
-                "folder: read them as ../preview/<name>. They use sample text.",
+                "frames": [f"../preview/{s.name}" for s in stills],
+                "length_seconds": round(total, 1),
+                "note": f"Read the frames by these paths, from your template folder. "
+                f"They use {using}.",
             }
         )
 
@@ -666,9 +684,11 @@ def video_tools(scope: Scope) -> list[ToolSpec]:
     return [
         ToolSpec(
             "render_preview",
-            "Render still frames of the working template with sample content, to check your "
-            "changes. Returns the image files to look at, or the compile error.",
-            obj({"at_seconds": {"type": "array", "items": NUM}}),
+            "Render still frames of the working template, to check your changes: with sample "
+            "text, or with the script and voiceover timing of one of this format's videos "
+            "(`video_id`), at up to ten moments of it. Returns the image files to look at, or "
+            "the compile error.",
+            obj({"at_seconds": {"type": "array", "items": NUM}, "video_id": STR}),
             render_preview,
         ),
         ToolSpec(
