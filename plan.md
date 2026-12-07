@@ -158,7 +158,7 @@ When the reviewer catches something, it reports the specific problems back to th
 - **Fix:** correct the issue in the format's template and render the same script and voiceover again, for example when text overflows or a caption covers a screenshot. The fix is saved as a new template version, so it holds for later videos too.
 - **Regenerate:** discard the video and produce a new one, when the problem is in the idea or script itself.
 
-The new result goes through the review again. After two failed attempts the slot is skipped and flagged on the dashboard, in line with the retry-then-skip rule.
+The new result goes through the review again. After two failed attempts the slot is skipped and flagged on the dashboard, in line with the retry-then-skip rule. The rejected video stays watchable on the dashboard, next to the review's findings; it cannot be published.
 
 Videos that use AI-generated images get the platform's AI-content label set automatically (section 6.4).
 

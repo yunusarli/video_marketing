@@ -344,14 +344,20 @@ async def _produce(video_id: UUID, services: Services) -> None:
         last_review = review
         _set(video_id, review={**review.as_dict(), "attempt": attempt})
 
+        # Kept whatever the verdict, so the owner can watch what the review saw. Only a video
+        # that passed review can be published.
+        key = f"projects/{video.project_id}/videos/{video_id}.mp4"
+        await asyncio.to_thread(services.storage.save_file, key, out, "video/mp4")
+        with session_scope() as db:
+            kept = db.get(m.Video, video_id)
+            assert kept is not None
+            kept.storage_key = key
+
         if review.passed:
-            key = f"projects/{video.project_id}/videos/{video_id}.mp4"
-            await asyncio.to_thread(services.storage.save_file, key, out, "video/mp4")
             with session_scope() as db:
                 video = db.get(m.Video, video_id)
                 assert video is not None
                 video.status = "reviewed"
-                video.storage_key = key
                 video.duration_seconds = review.duration or video.duration_seconds
                 hook = db.get(m.Hook, video.hook_id) if video.hook_id else None
                 if hook is not None:

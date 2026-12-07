@@ -167,10 +167,33 @@ async def test_two_failed_reviews_fail_the_video_and_raise_a_notification(db, vi
     assert v.status == "failed"
     assert "Text is cut off" in v.error
     assert v.attempts == 2
-    assert not v.storage_key
+    # The last render is kept, so the owner can watch what the review rejected.
+    assert services.storage.read(v.storage_key)[4:8] == b"ftyp"
     notice = db.query(m.Notification).one()
     assert notice.kind == "video_failed"
     assert notice.severity == "error"
+
+
+async def test_a_video_that_failed_review_cannot_be_published(db, video, services):
+    from vmp.video import publish
+
+    services.runner.on("scriptwriter", SUBMIT)
+    services.runner.on("reviewer", fail_review("Text is cut off"))
+    services.runner.on("video_fix", [Call("decide", {"action": "fix"})])
+    assert await produce(video.id, services) == "failed"
+
+    with pytest.raises(publish.PublishError, match="passed review"):
+        publish.publish(db, reload(db, video), services)
+    assert services.uploadpost.uploads == []
+
+
+async def test_a_video_that_never_rendered_has_no_file(db, video, services):
+    services.renderer.fail_times = 5
+    services.runner.on("scriptwriter", SUBMIT)
+    services.runner.on("video_fix", [Call("decide", {"action": "fix"})])
+
+    assert await produce(video.id, services) == "failed"
+    assert not reload(db, video).storage_key
 
 
 async def test_a_fix_is_made_in_the_formats_template_and_saved_as_a_version(
