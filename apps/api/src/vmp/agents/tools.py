@@ -525,7 +525,8 @@ def video_tools(scope: Scope, sample_chain: int = 0) -> list[ToolSpec]:
                 props = preview.sample_props(db, fmt, services)
                 using = "sample text; pass `video_id` to preview a real video's script"
             db.expunge(fmt)
-        total = float(props.get("durationSeconds") or 1)
+        total = preview.video_length(props)
+        end_card = preview.end_card_start(props)
         moments = [float(x) for x in args.get("at_seconds") or []][:10] or [
             0.5,
             round(total * 0.4, 1),
@@ -540,7 +541,8 @@ def video_tools(scope: Scope, sample_chain: int = 0) -> list[ToolSpec]:
         return _json(
             {
                 "frames": [f"../preview/{s.name}" for s in stills],
-                "length_seconds": round(total, 1),
+                "length_seconds": total,
+                **({"end_card_from_seconds": end_card} if end_card is not None else {}),
                 "note": f"Read the frames by these paths, from your template folder. "
                 f"They use {using}.",
             }

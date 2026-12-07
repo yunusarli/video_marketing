@@ -17,6 +17,9 @@ SAMPLE_SCRIPT = (
 )
 SECONDS_PER_CHARACTER = 0.06
 FPS = 30
+# As in the video kit (packages/video-templates/src/kit/timing.ts).
+TAIL_SECONDS = 0.4
+END_CARD_SECONDS = 3
 IMAGE_SUFFIX = {"image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp"}
 
 
@@ -78,6 +81,20 @@ def sample_props(db: Session, fmt: m.Format, services: Services) -> dict[str, An
     }
 
 
+def end_card_start(props: dict[str, Any]) -> float | None:
+    """The second the end card starts at, when the video has one."""
+    cta = props.get("cta")
+    if not isinstance(cta, dict) or cta.get("style") != "end_card":
+        return None
+    return round(max(float(props.get("durationSeconds") or 0), 1) + TAIL_SECONDS, 1)
+
+
+def video_length(props: dict[str, Any]) -> float:
+    """The whole video: the voiceover, a short tail and the end card when there is one."""
+    spoken = max(float(props.get("durationSeconds") or 0), 1) + TAIL_SECONDS
+    return round(spoken + (END_CARD_SECONDS if end_card_start(props) is not None else 0), 1)
+
+
 def render_stills(
     fmt: m.Format,
     props: dict[str, Any],
@@ -93,10 +110,10 @@ def render_stills(
     folder.mkdir(parents=True, exist_ok=True)
     for old in folder.glob("preview-*.png"):
         old.unlink()
-    total = float(props.get("durationSeconds") or 1)
+    last = video_length(props) - 1 / FPS
     stills: list[Path] = []
     for moment in seconds:
-        moment = max(0.0, min(float(moment), total))
+        moment = max(0.0, min(float(moment), last))
         out = folder / f"preview-at-{moment:.1f}s.png"
         services.renderer.still(
             ws.template_dir(fmt), props, public or folder / "public", out, round(moment * FPS)

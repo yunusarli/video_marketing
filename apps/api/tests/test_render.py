@@ -56,6 +56,18 @@ def test_a_failing_render_raises_with_the_scripts_error(tmp_path):
     assert (tmp_path / "out" / "v.props.json").is_file()
 
 
+def test_a_render_that_was_stopped_without_a_word_says_so(tmp_path):
+    package = tmp_path / "pkg"
+    package.mkdir()
+    (package / "render.mjs").write_text("process.exit(137);", encoding="utf-8")
+    with pytest.raises(RenderError) as excinfo:
+        NodeRenderer(package).render(tmp_path, PROPS, tmp_path, tmp_path / "out" / "v.mp4")
+    message = str(excinfo.value)
+    assert "137" in message
+    assert "memory" in message and "again" in message
+    assert "unknown error" not in message
+
+
 def test_success_without_a_file_is_an_error(tmp_path):
     package = tmp_path / "pkg"
     package.mkdir()

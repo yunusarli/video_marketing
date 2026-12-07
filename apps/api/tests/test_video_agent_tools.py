@@ -321,3 +321,24 @@ async def test_a_preview_of_a_video_that_was_never_rendered_says_so(db, fmt, ser
 
     assert is_error
     assert "not been rendered" in text
+
+
+async def test_a_preview_reaches_the_end_card_after_the_voiceover(db, fmt, services):
+    video = add_video(db, fmt, is_sample=True, status="failed")
+    folder = ws.video_dir(video)
+    folder.mkdir(parents=True)
+    props = {"durationSeconds": 38.0, "cta": {"style": "end_card", "text": "try-amora.com"}}
+    (folder / "out.props.json").write_text(json.dumps(props), encoding="utf-8")
+
+    is_error, text = await call(
+        db, fmt, "render_preview", {"video_id": str(video.id), "at_seconds": [40.5, 99]}
+    )
+
+    assert not is_error, text
+    body = json.loads(text)
+    # 38 s of voiceover, a short tail and a three second end card.
+    assert body["length_seconds"] == 41.4
+    assert body["end_card_from_seconds"] == 38.4
+    stills = [c for c in services.renderer.calls if "still" in c]
+    assert stills[0]["frame"] == round(40.5 * 30)
+    assert stills[1]["frame"] <= round(41.4 * 30) - 1

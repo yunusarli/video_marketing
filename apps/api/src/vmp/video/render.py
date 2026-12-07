@@ -97,7 +97,16 @@ class NodeRenderer:
                 payload = parsed
                 break
         if result.returncode != 0 or not payload.get("ok"):
-            detail = payload.get("error") or result.stderr or result.stdout or "unknown error"
+            detail = (
+                payload.get("error")
+                or result.stderr
+                or result.stdout
+                or (
+                    f"The render process was stopped before it could report anything (exit code "
+                    f"{result.returncode}). That is usually the machine running out of memory, not "
+                    "the template: try again, with fewer frames at a time."
+                )
+            )
             raise RenderError(_short(str(detail)))
         if not out.is_file():
             raise RenderError("The render reported success but wrote no file")
