@@ -168,6 +168,12 @@ async def produce_video(payload: dict[str, Any]) -> None:
 
     try:
         await pipeline.produce(UUID(payload["video_id"]), get_services())
+        if "chain" in payload:  # a sample the video agent ordered: it hears how it ended
+            from vmp.video import followup
+
+            await followup.tell_agent(
+                UUID(payload["video_id"]), int(payload["chain"]), get_services()
+            )
     except pipeline.ProductionUnavailable as exc:
         if int(payload.get("_attempt", 1)) < int(payload.get("_max_attempts", 1)):
             raise

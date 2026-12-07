@@ -349,7 +349,7 @@ async def test_the_video_agent_can_order_a_sample_video(db, project, profile, se
     video = db.query(m.Video).one()
     assert video.is_sample is True and video.format_id == fmt.id
     job = db.query(m.Job).filter_by(kind="produce_video").one()
-    assert job.payload == {"video_id": str(video.id)}
+    assert job.payload == {"video_id": str(video.id), "chain": 0}
 
 
 async def test_the_analytics_agent_adds_hooks_to_a_format_of_its_profile_only(

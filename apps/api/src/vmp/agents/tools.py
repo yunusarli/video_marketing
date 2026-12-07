@@ -482,7 +482,8 @@ def hook_tools(scope: Scope, source: str) -> list[ToolSpec]:
 # --- the video agent ------------------------------------------------------------------
 
 
-def video_tools(scope: Scope) -> list[ToolSpec]:
+def video_tools(scope: Scope, sample_chain: int = 0) -> list[ToolSpec]:
+    """`sample_chain` counts the samples the agent ordered in a row without the owner."""
     import asyncio
     import json
     from pathlib import Path
@@ -570,12 +571,12 @@ def video_tools(scope: Scope) -> list[ToolSpec]:
             )
             db.add(video)
             db.flush()
-            queue.enqueue(db, "produce_video", {"video_id": str(video.id)})
+            queue.enqueue(db, "produce_video", {"video_id": str(video.id), "chain": sample_chain})
             return (
                 f"Sample video {video.id} is ordered with the saved template. Producing it "
                 "takes about ten minutes, longer when other jobs are ahead of it. It is not "
-                "posted on its own. Follow it with `list_videos`; when it has finished or "
-                "failed, look at it with `get_video`."
+                "posted on its own. You are told in this chat when it has passed or failed "
+                "review, so end your turn now; `list_videos` shows where it is meanwhile."
             )
 
     async def list_videos(args: dict[str, Any]) -> str:

@@ -88,7 +88,7 @@ The owner can also paste links to videos or accounts into any research chat.
 ### 4.3 Build and approve a format
 
 1. The hook research agent builds the first hook list for the format.
-2. The video agent writes the rendering template and produces sample videos.
+2. The video agent writes the rendering template and produces sample videos. It is told in its chat how each sample it ordered did in review. After a failed one it fixes the template and orders another on its own, at most twice in a row, then reports to the owner.
 3. The owner watches the samples and fine-tunes them in chat with the video agent (layout, pacing, voice, captions, call to action).
 4. When the owner approves, the format goes live on the profile.
 

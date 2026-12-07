@@ -366,3 +366,93 @@ def test_the_weekly_job_runs_the_weekly_loop(db, profile, fmt, services):
     enqueue(db, "weekly_loop", {"profile_id": str(profile.id), "week_start": "2026-11-30"})
     run_jobs(1)
     assert db.query(m.WeeklyReport).count() == 1
+
+
+# --- the video agent hears how its samples ended -----------------------------------
+
+
+def order_sample(db, fmt, **payload):
+    video = m.Video(
+        project_id=fmt.project_id, profile_id=fmt.profile_id, format_id=fmt.id, is_sample=True
+    )
+    db.add(video)
+    db.flush()
+    job = enqueue(db, "produce_video", {"video_id": str(video.id), **payload})
+    return video, job
+
+
+def tool_names(request):
+    return [t.name for t in request.tools]
+
+
+def test_the_video_agent_is_told_when_its_sample_passed(db, fmt, services):
+    services.runner.on("scriptwriter", SUBMIT).on("reviewer", PASS)
+    services.runner.on("video_followup", [Say("It looks right: the end card shows the link.")])
+    video, _ = order_sample(db, fmt, chain=0)
+
+    run_jobs()
+
+    [turn] = services.runner.requests_for("video_followup")
+    assert str(video.id) in turn.prompt
+    assert "passed" in turn.prompt
+    assert "get_video" in tool_names(turn)
+    assert "produce_sample" not in tool_names(turn)
+    # The owner finds the agent's verdict in the format's chat.
+    from vmp.agents import chat
+
+    session = chat.get_or_create_session(
+        db, "video", project_id=fmt.project_id, profile_id=fmt.profile_id, format_id=fmt.id
+    )
+    assert chat.list_messages(db, session.id)[-1].content.startswith("It looks right")
+
+
+def test_after_a_failed_sample_the_agent_may_fix_and_order_another(db, fmt, services):
+    services.runner.on("scriptwriter", SUBMIT).on("reviewer", fail_review("The link is missing"))
+    services.runner.on("video_fix", [Call("decide", {"action": "fix"})])
+    services.runner.on("video_followup", [Call("produce_sample", {})], [Say("Waiting.")])
+    video, _ = order_sample(db, fmt, chain=0)
+
+    run_jobs(1)
+
+    turn = services.runner.requests_for("video_followup")[0]
+    assert "The link is missing" in turn.prompt
+    assert "failed" in turn.prompt
+    db.expire_all()
+    again = db.query(m.Video).filter(m.Video.id != video.id).one()
+    job = db.query(m.Job).filter_by(kind="produce_video", status="queued").one()
+    assert job.payload == {"video_id": str(again.id), "chain": 1}
+
+
+def test_the_agent_stops_ordering_samples_after_two_of_its_own(db, fmt, services):
+    services.runner.on("scriptwriter", SUBMIT).on("reviewer", fail_review("The link is missing"))
+    services.runner.on("video_fix", [Call("decide", {"action": "fix"})])
+    services.runner.on("video_followup", [Say("Two more samples failed. Over to you.")])
+    order_sample(db, fmt, chain=2)
+
+    run_jobs()
+
+    [turn] = services.runner.requests_for("video_followup")
+    assert "produce_sample" not in tool_names(turn)
+    assert "owner" in turn.prompt
+    assert db.query(m.Video).count() == 1
+
+
+def test_a_sample_the_owner_ordered_is_not_followed_up(db, fmt, services):
+    services.runner.on("scriptwriter", SUBMIT).on("reviewer", PASS)
+    order_sample(db, fmt)
+
+    run_jobs()
+
+    assert services.runner.requests_for("video_followup") == []
+
+
+def test_a_follow_up_that_breaks_does_not_fail_the_sample(db, fmt, services):
+    services.runner.on("scriptwriter", SUBMIT).on("reviewer", PASS)
+    services.runner.on("video_followup", [Fail("the model is down")])
+    video, job = order_sample(db, fmt, chain=0)
+
+    run_jobs()
+
+    db.expire_all()
+    assert db.get(m.Video, video.id).status == "reviewed"
+    assert db.get(m.Job, job.id).status == "done"

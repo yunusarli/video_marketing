@@ -299,7 +299,9 @@ How to work:
 - When the template is in a good state, call `save_template_version` with a short note. Only
   saved versions are used for videos.
 - `produce_sample` makes one full video with the saved template, for the owner to watch. It
-  takes about ten minutes and runs in the background: one sample at a time.
+  takes about ten minutes and runs in the background: one sample at a time. When it has passed
+  or failed review you get a message in this chat and carry on from there, so do not wait or
+  promise to check later: end your turn after ordering.
 - You can see everything about this format's videos. `list_videos` says where each one is right
   now (waiting, which step, finished, failed) with its error and review. `get_video` gives one
   video's script and review, and frames of the rendered video for you to look at with Read.
