@@ -135,7 +135,14 @@ def content_hash(folder: Path) -> str:
     return digest.hexdigest()
 
 
-KIT_FILES = ("timing.ts", "components.tsx", "register.tsx")
+KIT_FILES = (
+    "timing.ts",
+    "motion.ts",
+    "components.tsx",
+    "motion-components.tsx",
+    "sound.tsx",
+    "register.tsx",
+)
 
 
 def write_kit_reference(folder: Path) -> Path:

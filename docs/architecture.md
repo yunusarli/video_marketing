@@ -15,7 +15,7 @@ apps/api/                 Python package `vmp`: API, agents, workers
     notifications.py      Dashboard notices, one per open problem
     formats.py            The life of a format: create, build, approve, reject, retire, limits
     clients/              One module per external service
-      elevenlabs.py       Text to speech with character timings
+      elevenlabs.py       Speech with character timings, transcripts, music and sound effects
       uploadpost.py       Publish, schedule, profile lookup, post metrics
       scraper.py          Scraping service (Apify)
       repository.py       GitHub: fetches a read-only copy of a branch (ADR-0017)
@@ -25,8 +25,11 @@ apps/api/                 Python package `vmp`: API, agents, workers
       tools.py            Tool handlers that write structured rows
       chat.py             Chat sessions and message history
       oneshot.py          Runs an agent once to the end, outside a chat
+      skills.py           Which skills each role gets, and their text for a system prompt (ADR-0018)
+    skills/               One folder per skill (`SKILL.md`), and `SOURCES.md`: what they were written from
     video/
       workspace.py        Profile workspace folders, template versions
+      audio.py            A format's music and sound files, and its allowance (ADR-0019)
       speech.py           Timings: characters → words → captions and mouth shapes
       render.py           Renderer boundary around the Remotion CLI script
       media.py            ffprobe checks and frame extraction
@@ -74,7 +77,9 @@ Every agent runs through `AgentRunner.run(AgentRequest) -> AsyncIterator[AgentEv
 | `format_research` | profile | profile research folder | the same research tools, `list_project_formats`, `propose_format` |
 | `analytics` | profile | profile research folder | `get_metrics`, `save_weekly_report`, `save_hooks`, `save_finding` |
 | `hook_research` | format | format folder | research tools, `save_hooks`, `list_hooks`, `retire_hook` |
-| `video` | format | the format's template folder (and `preview/`; not saved versions or videos) | read/write/edit files, `render_preview`, `save_template_version`, `produce_sample` |
+| `video` | format | the format's template folder (and `preview/`; not saved versions or videos) | read/write/edit files, `render_preview`, `save_template_version`, `produce_sample`, `make_music`, `make_sound`, `list_audio`, `delete_audio` |
+
+Each role's system prompt ends with its skills (`agents/skills.py`, ADR-0018): `format-research` for the two research agents, `hook-craft` for hook research and analytics, `motion-design`, `remotion-craft`, `sound-design` and `quality-bar` for the video agent, `motion-design` and `remotion-craft` for the variation step, `short-video-script` for the script writer, `quality-bar` for the reviewer.
 
 When a project has a fetched repository copy (`<project>/repo/`, ADR-0017), every role above, and each production agent below, is told where it is, may read it with Read, Glob and Grep, may not change it, and gets `copy_repo_file` to copy a file into its own folder. `repository.py` owns the address, the fetch job (`fetch_repository`, daily and on request) and the copy's state; `agents/repo_access.py` attaches the copy to a request.
 

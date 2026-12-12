@@ -2,7 +2,7 @@
 
 Remotion code shared by every video format.
 
-- `src/kit/` is the video kit, imported by templates as `@vmp/video-kit`: prop types, timing helpers, and components (background, safe area, captions, hook title, phone screenshot, talking character, end card).
+- `src/kit/` is the video kit, imported by templates as `@vmp/video-kit`: prop types, timing helpers, and components (background, safe area, captions, hook title, phone screenshot, talking character, end card), motion helpers (`enter`, `leave`, `wordTime`, `Rise`, `Counter`, `TypedText`, `PushIn`) and sound (`Music`, `Sfx`). A template's own music and sound files live in its `audio/` folder and are imported by its code.
 - `starter/` is the template every new format starts from. The video agent copies it into the format's workspace and rewrites it.
 - `render.mjs` renders a template folder, wherever it is on disk, to an MP4 or a single PNG frame.
 

@@ -342,3 +342,213 @@ async def test_a_preview_reaches_the_end_card_after_the_voiceover(db, fmt, servi
     stills = [c for c in services.renderer.calls if "still" in c]
     assert stills[0]["frame"] == round(40.5 * 30)
     assert stills[1]["frame"] <= round(41.4 * 30) - 1
+
+
+# --- music and sound effects -------------------------------------------------------------
+
+
+def audio_dir(fmt):
+    return ws.template_dir(fmt) / "audio"
+
+
+async def test_the_video_agent_can_have_a_music_bed_made_for_its_format(db, fmt, services):
+    is_error, text = await call(
+        db,
+        fmt,
+        "make_music",
+        {"name": "bed", "description": "Warm lo-fi bed, 84 bpm, no vocals", "seconds": 40},
+    )
+
+    assert not is_error, text
+    assert (audio_dir(fmt) / "bed.mp3").read_bytes() == b"ID3fake-music"
+    assert services.tts.music == [
+        {"description": "Warm lo-fi bed, 84 bpm, no vocals", "seconds": 40.0}
+    ]
+    # The answer says how to use it, so the agent does not have to guess.
+    assert 'import bed_audio from "./audio/bed.mp3"' in text
+    assert "<Music src={bed_audio}" in text
+
+
+async def test_the_video_agent_can_have_a_sound_effect_made(db, fmt, services):
+    is_error, text = await call(
+        db, fmt, "make_sound", {"name": "hit", "description": "soft low thud, dry", "seconds": 0.6}
+    )
+
+    assert not is_error, text
+    assert (audio_dir(fmt) / "hit.mp3").read_bytes() == b"ID3fake-sound"
+    assert services.tts.sounds == [{"description": "soft low thud, dry", "seconds": 0.6}]
+    assert 'import hit_audio from "./audio/hit.mp3"' in text
+    assert "<Sfx src={hit_audio}" in text
+
+
+async def test_audio_is_part_of_the_template_and_saved_with_its_versions(db, fmt, services):
+    await call(db, fmt, "make_sound", {"name": "ding", "description": "short bright ding"})
+    is_error, text = await call(db, fmt, "save_template_version", {"note": "with a ding"})
+    assert not is_error, text
+
+    db.refresh(fmt)
+    assert (ws.version_dir(fmt, fmt.current_template_version) / "audio" / "ding.mp3").is_file()
+
+
+@pytest.mark.parametrize("name", ["", "My Bed", "../escape", "a/b", "bed.mp3", "x" * 50])
+async def test_an_audio_name_must_be_a_plain_short_word(db, fmt, services, name):
+    is_error, text = await call(
+        db, fmt, "make_music", {"name": name, "description": "calm bed", "seconds": 30}
+    )
+    assert is_error and "name" in text
+    assert services.tts.music == []
+
+
+async def test_music_length_is_kept_within_bounds(db, fmt, services):
+    is_error, text = await call(
+        db, fmt, "make_music", {"name": "bed", "description": "calm bed", "seconds": 600}
+    )
+    assert is_error and "seconds" in text
+    assert services.tts.music == []
+
+
+async def test_a_description_that_names_no_sound_is_refused(db, fmt, services):
+    is_error, text = await call(db, fmt, "make_music", {"name": "bed", "description": " "})
+    assert is_error and "description" in text
+    assert services.tts.music == []
+
+
+@pytest.mark.parametrize(
+    ("tool", "seconds"),
+    [("make_music", 5), ("make_music", 61), ("make_sound", 0.4), ("make_sound", 11)],
+)
+async def test_a_length_out_of_bounds_is_refused_before_anything_is_made(
+    db, fmt, services, tool, seconds
+):
+    is_error, text = await call(
+        db, fmt, tool, {"name": "thing", "description": "a calm steady sound", "seconds": seconds}
+    )
+    assert is_error and "seconds" in text
+    assert services.tts.music == [] and services.tts.sounds == []
+
+
+async def test_a_sound_name_must_be_a_plain_short_word_too(db, fmt, services):
+    is_error, text = await call(
+        db, fmt, "make_sound", {"name": "../hit", "description": "soft low thud"}
+    )
+    assert is_error and "name" in text
+    assert services.tts.sounds == []
+
+
+async def test_a_name_that_is_a_word_of_the_language_still_gives_code_that_compiles(
+    db, fmt, services
+):
+    is_error, text = await call(
+        db, fmt, "make_sound", {"name": "default", "description": "soft low thud"}
+    )
+    assert not is_error, text
+    assert 'import default_audio from "./audio/default.mp3"' in text
+
+
+async def test_a_file_is_never_replaced_without_being_deleted_first(db, fmt, services):
+    await call(db, fmt, "make_music", {"name": "bed", "description": "calm bed", "seconds": 30})
+
+    is_error, text = await call(
+        db, fmt, "make_sound", {"name": "bed", "description": "soft low thud"}
+    )
+
+    assert is_error and "already exists" in text
+    assert services.tts.sounds == []
+    assert (audio_dir(fmt) / "bed.mp3").read_bytes() == b"ID3fake-music"
+
+
+async def test_without_an_elevenlabs_key_the_agent_is_told_to_tell_the_owner(db, fmt, services):
+    from vmp.clients.elevenlabs import NotConfigured
+
+    services.tts.error = NotConfigured()
+
+    is_error, text = await call(
+        db, fmt, "make_sound", {"name": "hit", "description": "soft low thud"}
+    )
+
+    assert is_error and "not configured" in text and "tell the owner" in text.lower()
+
+
+async def test_a_format_cannot_have_sounds_made_without_end(db, fmt, services, settings):
+    settings.max_sounds_per_format = 2
+    for n in range(2):
+        await call(db, fmt, "make_sound", {"name": f"hit{n}", "description": "soft low thud"})
+
+    is_error, text = await call(
+        db, fmt, "make_sound", {"name": "more", "description": "soft low thud"}
+    )
+
+    assert is_error and "allowance" in text
+    assert len(services.tts.sounds) == 2
+
+
+async def test_what_the_service_refuses_is_told_to_the_agent_in_plain_words(db, fmt, services):
+    from vmp.clients.elevenlabs import ElevenLabsError
+
+    services.tts.error = ElevenLabsError("ElevenLabs answered 402: Upgrade your plan", 402)
+
+    is_error, text = await call(
+        db, fmt, "make_music", {"name": "bed", "description": "calm bed", "seconds": 30}
+    )
+
+    assert is_error
+    assert "Upgrade your plan" in text
+    assert "tell the owner" in text.lower()
+    assert not (audio_dir(fmt) / "bed.mp3").exists()
+
+
+async def test_a_format_cannot_have_music_made_without_end(db, fmt, services, settings):
+    for n in range(settings.max_music_per_format):
+        is_error, text = await call(
+            db, fmt, "make_music", {"name": f"bed{n}", "description": "calm bed", "seconds": 30}
+        )
+        assert not is_error, text
+
+    is_error, text = await call(
+        db, fmt, "make_music", {"name": "one-more", "description": "calm bed", "seconds": 30}
+    )
+
+    assert is_error and str(settings.max_music_per_format) in text
+    assert len(services.tts.music) == settings.max_music_per_format
+
+
+async def test_the_count_of_music_made_survives_restoring_an_older_version(db, fmt, services):
+    await call(db, fmt, "save_template_version", {"note": "before any music"})
+    db.refresh(fmt)
+    first = fmt.current_template_version
+    await call(db, fmt, "make_music", {"name": "bed", "description": "calm bed", "seconds": 30})
+    await call(db, fmt, "save_template_version", {"note": "with music"})
+
+    await call(db, fmt, "restore_template_version", {"number": first})
+    is_error, text = await call(db, fmt, "list_audio")
+
+    assert not is_error, text
+    listed_audio = json.loads(text)
+    assert listed_audio["files"] == []
+    assert listed_audio["music_made"] == 1
+
+
+async def test_the_agent_can_see_and_remove_its_audio(db, fmt, services):
+    await call(db, fmt, "make_music", {"name": "bed", "description": "calm bed", "seconds": 30})
+    await call(db, fmt, "make_sound", {"name": "hit", "description": "soft thud"})
+
+    _, text = await call(db, fmt, "list_audio")
+    files = {entry["file"]: entry for entry in json.loads(text)["files"]}
+    assert set(files) == {"audio/bed.mp3", "audio/hit.mp3"}
+    assert files["audio/bed.mp3"]["kind"] == "music"
+    assert files["audio/bed.mp3"]["description"] == "calm bed"
+
+    is_error, text = await call(db, fmt, "delete_audio", {"name": "bed"})
+    assert not is_error, text
+    assert not (audio_dir(fmt) / "bed.mp3").exists()
+
+    is_error, text = await call(db, fmt, "delete_audio", {"name": "bed"})
+    assert is_error
+
+
+async def test_the_video_agent_is_told_about_its_sound_tools(db, fmt, services):
+    request = build_request(db, "video", Scope(fmt.project_id, fmt.profile_id, fmt.id), "hi")
+    assert {"make_music", "make_sound", "list_audio", "delete_audio"} <= {
+        t.name for t in request.tools
+    }
+    assert "make_music" in request.system_prompt

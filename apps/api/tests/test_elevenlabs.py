@@ -154,3 +154,80 @@ def test_transcribe_sends_the_audio_and_returns_the_text(tmp_path):
     assert seen["path"] == "/v1/speech-to-text"
     assert seen["type"].startswith("multipart/form-data")
     assert b"MP3DATA" in seen["body"] and b"scribe_v1" in seen["body"]
+
+
+def test_compose_music_asks_for_an_instrumental_track_of_the_given_length():
+    seen = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["path"] = request.url.path
+        seen["key"] = request.headers["xi-api-key"]
+        seen["body"] = json.loads(request.content)
+        seen["format"] = request.url.params["output_format"]
+        return httpx.Response(200, content=b"ID3music")
+
+    audio = client_with(handler).compose_music("calm lo-fi bed, 90 bpm", seconds=40)
+
+    assert audio == b"ID3music"
+    assert seen["path"] == "/v1/music"
+    assert seen["key"] == "el-key"
+    assert seen["format"] == "mp3_44100_128"
+    assert seen["body"]["prompt"] == "calm lo-fi bed, 90 bpm"
+    assert seen["body"]["music_length_ms"] == 40000
+    assert seen["body"]["force_instrumental"] is True
+    assert seen["body"]["model_id"] == "music_v2_5"
+
+
+def test_sound_effect_asks_for_one_sound_of_the_given_length():
+    seen = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["path"] = request.url.path
+        seen["body"] = json.loads(request.content)
+        return httpx.Response(200, content=b"ID3sound")
+
+    audio = client_with(handler).sound_effect("soft paper thud", seconds=1.5)
+
+    assert audio == b"ID3sound"
+    assert seen["path"] == "/v1/sound-generation"
+    assert seen["body"]["text"] == "soft paper thud"
+    assert seen["body"]["duration_seconds"] == 1.5
+
+
+def test_sound_effect_lets_the_service_pick_the_length_when_none_is_given():
+    seen = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["body"] = json.loads(request.content)
+        return httpx.Response(200, content=b"ID3sound")
+
+    client_with(handler).sound_effect("notification ding")
+
+    assert "duration_seconds" not in seen["body"]
+
+
+def test_audio_that_comes_back_empty_is_an_error():
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, content=b"")
+
+    with pytest.raises(ElevenLabsError, match="no audio"):
+        client_with(handler).compose_music("anything", seconds=10)
+
+
+def test_music_refused_by_the_plan_says_why():
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            402, json={"detail": {"status": "payment_required", "message": "Upgrade your plan"}}
+        )
+
+    with pytest.raises(ElevenLabsError, match="Upgrade your plan") as caught:
+        client_with(handler).compose_music("anything", seconds=10)
+    assert caught.value.status_code == 402
+
+
+def test_music_and_sounds_need_a_description():
+    client = client_with(lambda request: httpx.Response(200, content=b"x"))
+    with pytest.raises(ElevenLabsError, match="description"):
+        client.compose_music("  ", seconds=10)
+    with pytest.raises(ElevenLabsError, match="description"):
+        client.sound_effect("")

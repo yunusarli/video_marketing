@@ -15,7 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from vmp import models as m
-from vmp.agents import repo_access
+from vmp.agents import repo_access, skills
 from vmp.agents.roles import HOUSE_RULES, project_brief
 from vmp.agents.runner import AgentRequest, ToolError, ToolSpec
 from vmp.agents.tools import BOOL, STR, STR_LIST, obj
@@ -33,6 +33,8 @@ Template rules:
   in the props.
 - Output is 1080x1920 at 30 fps. Keep all text and key visuals inside `<SafeArea>`.
 - Draw visuals in code. Do not reference images that are not listed in the props.
+- The one exception to both rules above: the template's own music and sound files, in its
+  `audio/` folder, are imported by the code (`import bed_audio from "./audio/bed.mp3"`).
 """
 
 
@@ -108,8 +110,9 @@ YouTube Shorts) that markets a mobile app. You work inside a fixed format: stay 
 
 {HOUSE_RULES}
 What to produce, by calling `submit_script` exactly once:
-- `script`: the voiceover, in English, spoken by one voice. 15 to 35 seconds when read aloud
-  (roughly 45 to 100 words). It must open with the hook.
+- `script`: the voiceover, in English, spoken by one voice. 20 to 40 seconds when read aloud
+  (roughly 55 to 105 words). It must open with the hook. Write it by your short-video-script
+  skill, below.
 - `on_screen_text`: optional short lines shown on screen, each with `start` and `end` as
   fractions (0 to 1) of the voiceover. Captions of the spoken words are added automatically,
   so use this only for extra emphasis, at most a few words per line.
@@ -147,7 +150,7 @@ Recent videos in this format (do not repeat these):
     request = AgentRequest(
         role="scriptwriter",
         prompt=prompt,
-        system_prompt=system,
+        system_prompt=system + skills.for_role("scriptwriter"),
         tools=[
             ToolSpec(
                 "submit_script",
@@ -197,6 +200,8 @@ Limits of a variation:
   of an element. The format must stay recognisably the same.
 - Change only files in this folder. They are a copy; the format's own template is untouched.
 - If nothing sensible comes to mind, change nothing. That is a fine outcome.
+- Your skills, below, mention tools for previews and for making sound. You do not have them
+  in this step: change code only, and leave the sound as it is.
 - Make sure the code still compiles: every import must exist in `@vmp/video-kit` or `remotion`.
   The kit's source is in `../KIT.md`, for reference.
 
@@ -208,7 +213,7 @@ This video's idea: {video.idea or "(not set)"}
         role="video_variation",
         prompt="Make one small variation to this video's template copy, or leave it as it is. "
         "Then say in one sentence what you changed.",
-        system_prompt=system,
+        system_prompt=system + skills.for_role("video_variation"),
         builtin_tools=FILE_TOOLS,
         cwd=folder / "template",
         allowed_roots=[folder],
@@ -255,6 +260,10 @@ Fail the video only for real problems a viewer would notice:
 - Anything off-brand or risky in the script: false promises, medical, financial or legal
   claims, profanity, sexual content, naming competitors.
 
+A video that works but is lifeless fails too: your quality-bar skill, below, says exactly
+when (a first frame without a promise, a dead stretch, a slideshow). Apply its checks as
+written, no stricter.
+
 Do not fail it for taste. If you would merely have designed it differently, pass it.
 For each problem say which frame shows it and what exactly is wrong, so it can be fixed.
 
@@ -271,7 +280,7 @@ Frames, in order (the file name gives the time):
     request = AgentRequest(
         role="reviewer",
         prompt="Review this video and submit your review.",
-        system_prompt=system,
+        system_prompt=system + skills.for_role("reviewer"),
         builtin_tools=["Read"],
         cwd=folder,
         allowed_roots=[folder],

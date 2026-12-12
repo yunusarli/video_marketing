@@ -11,7 +11,7 @@ Internal platform that researches, renders and publishes TikTok and Instagram Re
 
 ## Current state
 
-Specs 001 to 005 are built: the API, the agents, video production, the job worker, the weekly loop and the dashboard. See `docs/architecture.md` for the map of the code.
+Specs 001 to 008 are built: the API, the agents and their skills, video production with music and sound, the job worker, the weekly loop and the dashboard. See `docs/architecture.md` for the map of the code.
 
 ## Commands
 

@@ -9,7 +9,7 @@ from uuid import UUID
 from sqlalchemy.orm import Session
 
 from vmp import models as m
-from vmp.agents import repo_access, tools
+from vmp.agents import repo_access, skills, tools
 from vmp.agents.runner import AgentRequest, ToolSpec
 
 
@@ -296,6 +296,11 @@ How to work:
 - When the automated review rejects a video of this format, its findings are sent to you in
   this chat, and the video is rendered again from your fix. Fix them in the template so they
   hold for every later video.
+- Every format has sound: one music bed made with `make_music` and a few sound effects made
+  with `make_sound`, saved in your template's `audio/` folder and played with the kit's
+  `Music` and `Sfx`. A format is not finished without a bed, unless the service refuses to
+  make one: then say so and go on. Read your sound-design skill
+  before making any; `list_audio` shows what the template already has.
 - When the template is in a good state, call `save_template_version` with a short note. Only
   saved versions are used for videos.
 - `produce_sample` makes one full video with the saved template, for the owner to watch. It
@@ -404,7 +409,7 @@ def build_request(
     request = AgentRequest(
         role=role,
         prompt=prompt,
-        system_prompt=setup.system_prompt,
+        system_prompt=setup.system_prompt + skills.for_role(role),
         builtin_tools=setup.builtin_tools,
         tools=setup.tools,
         cwd=setup.cwd,

@@ -5,5 +5,8 @@
  * The component receives `VideoProps` and nothing else: it must not fetch or read anything.
  */
 export * from "./timing";
+export * from "./motion";
 export * from "./components";
+export * from "./motion-components";
+export * from "./sound";
 export { registerVideo } from "./register";

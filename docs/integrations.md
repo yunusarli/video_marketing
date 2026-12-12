@@ -22,6 +22,8 @@ Facts taken from each service's documentation on 2026-12-05, kept here so the co
 - Body: `text` (required), `model_id` (default `eleven_multilingual_v2`), `voice_settings` (`stability`, `similarity_boost`, `style`, `speed`, `use_speaker_boost`), `seed`.
 - Response: `audio_base64`, `alignment` and `normalized_alignment`, each with `characters`, `character_start_times_seconds`, `character_end_times_seconds`.
 - Timings are per character. There is no viseme or phoneme output, so mouth shapes are derived from characters in our code.
+- Music: `POST /v1/music?output_format=mp3_44100_128`, body `prompt`, `music_length_ms` (3000 to 600000), `model_id` (`music_v2_5`; `music_v1` is removed on 2027-01-31), `force_instrumental`. The response is the audio file itself. Paid plans only.
+- Sound effects: `POST /v1/sound-generation?output_format=mp3_44100_128`, body `text`, `duration_seconds` (0.5 to 30, optional), `prompt_influence` (0 to 1). The response is the audio file itself.
 - Voices: `GET https://api.elevenlabs.io/v2/voices` → `voices[]` with `voice_id`, `name`, `labels`, `preview_url`.
 - Errors: `{"detail": {"type", "code", "message"}}`. 401 `invalid_api_key`, 402 `insufficient_credits`, 429 `rate_limit_exceeded` (back off and retry).
 

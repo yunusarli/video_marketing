@@ -117,6 +117,10 @@ def test_the_kit_reference_holds_the_kits_real_source(tmp_path):
     assert "export const Captions" in text
     assert "export type VideoProps" in text
     assert "registerVideo" in text
+    # Motion and sound are part of the kit an agent builds with.
+    assert "export function wordTime" in text
+    assert "export const Rise" in text
+    assert "export const Music" in text and "export const Sfx" in text
 
 
 def test_a_video_folder_gets_the_kit_reference_outside_its_template(db, fmt):

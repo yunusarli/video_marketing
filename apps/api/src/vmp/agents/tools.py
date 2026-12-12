@@ -490,9 +490,11 @@ def video_tools(scope: Scope, sample_chain: int = 0) -> list[ToolSpec]:
 
     from sqlalchemy import select
 
+    from vmp.clients.elevenlabs import ElevenLabsError
     from vmp.jobs import queue
     from vmp.services import get_services
-    from vmp.video import media, preview, status
+    from vmp.settings import get_settings
+    from vmp.video import audio, media, preview, status
     from vmp.video import workspace as ws
     from vmp.video.render import RenderError
 
@@ -684,7 +686,132 @@ def video_tools(scope: Scope, sample_chain: int = 0) -> list[ToolSpec]:
                 "videos made from now on use it."
             )
 
+    def _detached_format() -> m.Format:
+        with session_scope() as db:
+            fmt = _format(db)
+            ws.ensure_template(fmt)
+            db.expunge(fmt)
+            return fmt
+
+    async def _make_audio(kind: str, args: dict[str, Any]) -> str:
+        settings = get_settings()
+        music = kind == "music"
+        limit = settings.max_music_per_format if music else settings.max_sounds_per_format
+        fmt = _detached_format()
+        try:
+            name = audio.check_name(args.get("name"))
+            seconds = audio.check_seconds(
+                args.get("seconds"),
+                audio.MUSIC_SECONDS if music else audio.SOUND_SECONDS,
+                40.0 if music else None,
+            )
+        except audio.AudioError as exc:
+            raise ToolError(str(exc)) from exc
+        if (audio.audio_dir(fmt) / f"{name}.mp3").exists():
+            raise ToolError(
+                f"audio/{name}.mp3 already exists. Pick another name, or remove it first with "
+                "`delete_audio`."
+            )
+        description = str(args.get("description", "")).strip()
+        if len(description) < 8:
+            raise ToolError(
+                "description is too short: describe the sound itself (instruments, tempo, "
+                "mood, what to leave out)."
+            )
+        if audio.made(fmt, kind) >= limit:
+            what = "music beds" if music else "sound effects"
+            raise ToolError(
+                f"This format has already had {limit} {what} made, which is its allowance. "
+                "Use the files it has (`list_audio`), or tell the owner that more are needed."
+            )
+        tts = get_services().tts
+        try:
+            if music:
+                assert seconds is not None
+                data = await asyncio.to_thread(tts.compose_music, description, seconds=seconds)
+            else:
+                data = await asyncio.to_thread(tts.sound_effect, description, seconds=seconds)
+        except ElevenLabsError as exc:
+            raise ToolError(
+                f"The audio could not be made: {exc}. Do not retry with the same request. If "
+                "this is about the plan, the quota or the key, tell the owner in plain words "
+                "and carry on without this file."
+            ) from exc
+        audio.store(fmt, kind, name, description, seconds, data)
+        var = name.replace("-", "_") + "_audio"  # never a reserved word
+        usage = (
+            f"<Music src={{{var}}} props={{props}} />"
+            if music
+            else f"<Sfx src={{{var}}} at={{seconds}} />"
+        )
+        return (
+            f"Saved as audio/{name}.mp3 in your template. Use it in index.tsx:\n"
+            f'import {var} from "./audio/{name}.mp3";\n'
+            f"{usage}\n"
+            "`Music` and `Sfx` come from the kit. Save a template version to keep it."
+        )
+
+    async def make_music(args: dict[str, Any]) -> str:
+        return await _make_audio("music", args)
+
+    async def make_sound(args: dict[str, Any]) -> str:
+        return await _make_audio("sound", args)
+
+    async def list_audio(args: dict[str, Any]) -> str:
+        return _json(audio.listing(_detached_format()))
+
+    async def delete_audio(args: dict[str, Any]) -> str:
+        try:
+            audio.delete(_detached_format(), str(args.get("name", "")))
+        except audio.AudioError as exc:
+            raise ToolError(str(exc)) from exc
+        return "Deleted. Remove its import from index.tsx too, or the template will not compile."
+
     return [
+        ToolSpec(
+            "make_music",
+            "Have an instrumental music bed made for this format and saved in the template as "
+            "audio/<name>.mp3. Takes a minute or two. Describe the sound (instruments, tempo, "
+            "mood, what to leave out), never an artist or a song. One bed serves every video "
+            "of the format.",
+            obj(
+                {
+                    "name": STR,
+                    "description": STR,
+                    "seconds": {"type": "number", "description": "10 to 60. Default 40."},
+                },
+                ["name", "description"],
+            ),
+            make_music,
+        ),
+        ToolSpec(
+            "make_sound",
+            "Have one sound effect made and saved in the template as audio/<name>.mp3. "
+            "Describe a short, dry sound. Leave `seconds` out to let the length follow the "
+            "description.",
+            obj(
+                {
+                    "name": STR,
+                    "description": STR,
+                    "seconds": {"type": "number", "description": "0.5 to 10."},
+                },
+                ["name", "description"],
+            ),
+            make_sound,
+        ),
+        ToolSpec(
+            "list_audio",
+            "The music and sound files in the template, what each was made from, and how many "
+            "this format has had made so far.",
+            obj({}),
+            list_audio,
+        ),
+        ToolSpec(
+            "delete_audio",
+            "Delete one audio file from the template.",
+            obj({"name": STR}, ["name"]),
+            delete_audio,
+        ),
         ToolSpec(
             "render_preview",
             "Render still frames of the working template, to check your changes: with sample "

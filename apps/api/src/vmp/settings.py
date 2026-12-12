@@ -54,6 +54,9 @@ class Settings(BaseSettings):
     max_review_attempts: int = 2
     job_max_attempts: int = 3
     max_parallel_renders: int = 2
+    # How many music beds and sound effects one format may have made for it, in all.
+    max_music_per_format: int = 6
+    max_sounds_per_format: int = 24
     worker_concurrency: int = 3
     # A slot whose video is not ready this long after its time is dropped, not posted late.
     slot_late_minutes: int = 120

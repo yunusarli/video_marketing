@@ -181,7 +181,21 @@ class FakeTTS:
 
     def __init__(self) -> None:
         self.calls: list[dict[str, Any]] = []
+        self.music: list[dict[str, Any]] = []
+        self.sounds: list[dict[str, Any]] = []
         self.error: ElevenLabsError | None = None
+
+    def compose_music(self, description: str, *, seconds: float) -> bytes:
+        if self.error is not None:
+            raise self.error
+        self.music.append({"description": description, "seconds": seconds})
+        return b"ID3fake-music"
+
+    def sound_effect(self, description: str, *, seconds: float | None = None) -> bytes:
+        if self.error is not None:
+            raise self.error
+        self.sounds.append({"description": description, "seconds": seconds})
+        return b"ID3fake-sound"
 
     def synthesize(self, text: str, *, voice_id: str, model_id: str = "", voice_settings=None):
         self.calls.append({"text": text, "voice_id": voice_id})

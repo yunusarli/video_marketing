@@ -1,4 +1,7 @@
-"""ElevenLabs text to speech with character timings. See docs/integrations.md."""
+"""ElevenLabs: speech with character timings, transcripts, music and sound effects.
+
+See docs/integrations.md.
+"""
 
 import base64
 import time
@@ -76,6 +79,21 @@ class ElevenLabsClient:
         return bool(self.api_key)
 
     def _request(self, method: str, path: str, **kwargs: Any) -> dict[str, Any]:
+        return self._send(method, path, **kwargs).json()
+
+    def _audio(self, path: str, payload: dict[str, Any], timeout: float) -> bytes:
+        response = self._send(
+            "POST",
+            path,
+            params={"output_format": "mp3_44100_128"},
+            json=payload,
+            timeout=timeout,
+        )
+        if not response.content:
+            raise ElevenLabsError("ElevenLabs returned no audio")
+        return response.content
+
+    def _send(self, method: str, path: str, **kwargs: Any) -> httpx.Response:
         if not self.api_key:
             raise NotConfigured()
         last: ElevenLabsError | None = None
@@ -87,7 +105,7 @@ class ElevenLabsClient:
             except httpx.HTTPError as exc:
                 raise ElevenLabsError(f"ElevenLabs could not be reached: {exc}") from exc
             if response.status_code < 400:
-                return response.json()
+                return response
             last = _error(response)
             if response.status_code != 429 or attempt == self.max_retries:
                 break
@@ -124,6 +142,30 @@ class ElevenLabsClient:
             starts=[float(x) for x in alignment.get("character_start_times_seconds") or []],
             ends=[float(x) for x in alignment.get("character_end_times_seconds") or []],
         )
+
+    def compose_music(self, description: str, *, seconds: float) -> bytes:
+        """An instrumental track as MP3. Composing takes up to a few minutes."""
+        if not description.strip():
+            raise ElevenLabsError("The music needs a description")
+        return self._audio(
+            "/v1/music",
+            {
+                "prompt": description.strip(),
+                "music_length_ms": int(round(seconds * 1000)),
+                "model_id": "music_v2_5",
+                "force_instrumental": True,
+            },
+            timeout=600.0,
+        )
+
+    def sound_effect(self, description: str, *, seconds: float | None = None) -> bytes:
+        """One sound effect as MP3. Without `seconds` the service picks the length."""
+        if not description.strip():
+            raise ElevenLabsError("The sound needs a description")
+        payload: dict[str, Any] = {"text": description.strip(), "prompt_influence": 0.4}
+        if seconds is not None:
+            payload["duration_seconds"] = seconds
+        return self._audio("/v1/sound-generation", payload, timeout=180.0)
 
     def transcribe(self, audio: Path, model_id: str = "scribe_v1") -> str:
         """The words spoken in an audio file."""
